@@ -15,8 +15,8 @@ def main():
     inputJsonFileName = args.inputJson
     inputJsonFile = open("./../inputJson/genData/" + inputJsonFileName + ".json", "r")
     inputJson = json.load(inputJsonFile)
+
     dataPathBase = inputJson["dataPathBase"]
-    dataType = inputJson["dataType"]
     dSamp = inputJson["dSamp"]
     padLen = inputJson["padLen"]
     inputJsonFile.close()

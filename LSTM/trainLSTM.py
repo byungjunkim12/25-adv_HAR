@@ -1,0 +1,342 @@
+import argparse
+import random
+import json
+import sys
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader
+
+from collections import defaultdict
+
+sys.path.append('./../')
+from utils.utilities import *
+from utils.utilitiesDL import *
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('-i', "--inputJson", type=str, help='input JSON filename')
+    parser.add_argument('-c', "--cuda", type=int, default=0, help='cuda device number')
+    
+    args = parser.parse_args()
+    inputJsonFileName = args.inputJson
+    cudaDeviceNumber = args.cuda
+
+    if cudaDeviceNumber >= 0:
+        device = torch.device("cuda:" + str(cudaDeviceNumber))
+    else:
+        device = torch.device("cpu")
+    
+    inputJsonFile = open("./../inputJson/LSTM/" + inputJsonFileName + ".json", "r")
+    inputJson = json.load(inputJsonFile)
+    dataPathBase = inputJson["dataPathBase"]
+    dataType = inputJson["dataType"]
+    dSamp = inputJson["dSamp"]
+    padLen = inputJson["padLen"]
+    biDir = inputJson["biDir"]
+    nHidden = inputJson["nHidden"]
+    batchSize = inputJson["batchSize"]
+    LR = inputJson["learningRate"]
+    dataWin = inputJson["dataWin"]
+    modelWin = inputJson["modelWin"]
+    targetType = inputJson["targetType"]
+    surro = inputJson["surro"]
+    fromInit = inputJson["fromInit"]
+    
+    inputJsonFile.close()
+
+    if dataType == 'JAR':
+        fs = 320
+        nSubC = 30
+        nRX = 3
+        
+        activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
+        
+    elif dataType == "TAR":
+        fs = 1000
+        nSubC = 30
+        nRX = 3
+        activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
+
+    print('json:', inputJsonFileName, 'device:', device)
+
+    # load windowed data from csv file
+    dataPath = dataPathBase + "HAR_" + dataType + "/"
+    if dataType == 'JAR':
+        # dataPath = dataPath + "dSamp_" + str(dSamp) + "/"
+        if dataWin:
+            dataPath = dataPath + "win_dSamp_" + str(dSamp) + "_pad_" + str(padLen) + "/"
+        else:
+            dataPath = dataPath + "dSamp_" + str(dSamp) + "noWin_dSamp_" + str(dSamp) + "_pad_" + str(padLen) + "/"
+            # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
+
+    elif dataType == "TAR":
+        if dataWin:
+            dataPath = dataPath + "win_pad_" + str(padLen) + "/"         
+        else:
+            dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
+            
+    dataDict = {file:[] for file in activities}
+    for actInd, activity in enumerate(activities):
+        longestLen = 0
+        dataDict[activity] = defaultdict(list)
+
+        if dataWin:
+            xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
+        else:
+            xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
+        for dataInd, data in enumerate(xxLoadNP):
+            if data.shape[0] > longestLen:
+                longestLen = data.shape[0]
+            # print(data.shape)
+            dataDict[activity]['input'].append(data)
+            dataDict[activity]['label'] = actInd*torch.ones((xxLoadNP.shape[0]), dtype=int, device=device)
+        # print(activity+":", dataDict[activity]['input'].shape)
+
+    # split data into train and test
+    trData = list()
+    tsData = list()
+    print('# of tr, ts, and total data: ')
+    for actIndex, activity in enumerate(activities):
+        dataset = CSIDataset(dataDict[activity],\
+                            device,\
+                            normalize=True,\
+                            nSubC=nSubC,\
+                            nRX=nRX,\
+                            padLen=padLen)
+        nTrData = np.floor(len(dataset)*0.5).astype(int)
+        nTsData = np.floor(len(dataset)).astype(int) - nTrData
+
+        if dataType == "JAR":
+            padLen = 0
+            if dataWin:
+                trDataList = random.sample(range(3600), 1800)
+                tsDataList = list(set(range(3600)) - set(trDataList))
+
+                trDataList = random.sample(range(100), 50)
+                tsDataList = list(set(range(100)) - set(trDataList))
+
+            else:
+                if actIndex == 0:
+                    # surroTrList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                    surroTrList = [275, 1165, 129, 522, 241, 1014, 920, 967, 777, 429, 192,\
+                    999, 58, 798, 886, 4, 912, 545, 468, 209, 650, 62, 45, 52, 1108, 18, 780, 443,\
+                    864, 59, 1080, 454, 896, 1015, 1132, 477, 707, 472, 448, 941, 593, 44, 852, 1139,\
+                    204, 380, 607, 247, 681, 1025, 1171, 1039, 388, 621, 581, 1022, 1034, 805, 70,\
+                    983, 497, 827, 848, 354, 751, 1123, 767, 177, 898, 1041, 221, 335, 1066, 1142,\
+                    758, 1002, 60, 961, 89, 631, 806, 348, 345, 1028, 464, 25, 408, 1105, 475, 828,\
+                    1052, 704, 723, 940, 551, 11, 785, 1049, 264, 1062, 420, 872, 114, 985, 746, 409,\
+                    1033, 846, 993, 730, 1137, 708, 3, 678, 938, 57, 470, 362, 370, 187, 1196, 66,\
+                    144, 170, 34, 927, 29, 575, 511, 550, 224, 378, 705, 594, 142, 342, 326, 1079,\
+                    344, 558, 603, 931, 659, 1016, 970, 233, 48, 638, 791, 703, 862, 385, 529, 222,\
+                    519, 1044, 428, 884, 42, 461, 36, 813, 299, 72, 328, 1183, 873, 451, 923, 457,\
+                    1178, 808, 657, 1093, 120, 611, 257, 991, 217, 1167, 1053, 313, 1036, 879, 78,\
+                    317, 939, 1122, 305, 761, 162, 426, 578, 258, 133, 8, 574, 899, 870, 38, 604,\
+                    839, 1046, 1096, 922, 583, 471, 175, 847, 888, 890, 1186, 720, 637, 521, 1000,\
+                    387, 205, 355, 101, 210, 587, 690, 918, 1172, 605, 198, 504, 106, 960, 1151, 399,\
+                    303, 516, 1071, 17, 333, 626, 892, 411, 921, 288, 1174, 160, 982, 878, 1128, 830,\
+                    576, 801, 138, 347, 439, 218, 272, 977, 98, 857, 1147, 560, 352, 936, 903, 942,\
+                    1050, 547, 496, 786, 1182, 240, 1078, 742, 41, 86, 136, 173, 1076, 1112, 946, 274,\
+                    1191, 340, 614, 518, 861, 261, 376, 346, 1118, 116, 298, 930, 990, 618, 988, 732, 500,\
+                    949, 1159, 564, 788, 971, 1035, 40, 416, 74, 389, 1185, 807, 150, 1089, 128, 349, 117,\
+                    629, 601, 800, 1140, 1166, 584, 563, 229, 579, 83, 273, 373, 302, 577, 934, 1012,\
+                    1181, 283, 110, 1126, 46, 1144, 1026, 12, 628, 686, 14, 93, 423, 1001, 845, 1116,\
+                    1020, 1189, 245, 804, 600, 431, 165, 118, 1040, 171, 697, 1152, 1009, 1010, 105, 445, 882,\
+                    825, 555, 301, 1056, 259, 728, 488, 322, 102, 212, 667, 325, 853, 27, 10, 866, 863, 743,\
+                    610, 327, 460, 400, 320, 1113, 64, 65, 324, 615, 466, 1097, 256, 220, 803, 632, 796,\
+                    835, 1175, 480, 677, 364, 265, 1169, 554, 1138, 314, 203, 252, 369, 876, 287, 91,\
+                    771, 458, 92, 826, 588, 658, 948, 232, 968, 792, 1130, 953, 191, 810, 592, 310, 251,\
+                    1064, 103, 557, 962, 1103, 818, 94, 250, 225, 20, 249, 1055, 894, 1193, 900, 1017,\
+                    1095, 76, 22, 1179, 822, 297, 367, 505, 799, 157, 1133, 513, 774, 881, 996, 969,\
+                    1198, 183, 153, 1077, 817, 312, 109, 726, 526, 616, 300, 1197, 211, 145, 1060, 32,\
+                    323, 1109, 688, 566, 706, 979, 182, 306, 975, 1070, 161, 49, 683, 253, 1006, 811,\
+                    698, 1030, 440, 562, 1119, 794, 449, 711, 1115, 1104, 405, 1143, 992, 1101, 1156,\
+                    24, 661, 1008, 880, 19, 63, 363, 901, 141, 1153, 907, 737, 802, 868, 407, 1098, 410, 176,\
+                    627, 932, 239, 944, 7, 181, 541, 772, 512, 1161, 654, 231, 244, 814, 506, 490, 230,\
+                    422, 1117, 573, 625, 281, 1069, 709, 73, 523, 377, 163, 646, 208, 319, 1011, 713,\
+                    565, 1154, 169, 1111, 608, 87, 126, 620, 831, 860, 386, 180, 159, 700, 436, 997,\
+                    994, 53, 1027, 403, 356, 393, 527, 168, 766, 1074, 536, 783, 914, 928, 875, 85, 1065,\
+                    1124, 455, 246, 391, 712, 406]
+
+                if surro:
+                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                else:
+                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
+
+        elif dataType == "TAR":
+            seqLen = 1000
+            if dataWin:
+                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                tsDataList = list(set(range(len(dataset))) - set(trDataList))
+            else:
+                tsDataList = [0, 1, 3, 4, 7, 10, 11, 13, 14, 15, 21, 22, 24, 27, 28, 29, 30, 32, 39,\
+                    40, 41, 42, 43, 46, 49, 52, 53, 55, 59, 60, 61, 62, 63, 67, 68, 69, 70, 73, 76, 78]
+                trDataList = list(set(range(len(dataset))) - set(tsDataList))
+
+        trData.append(torch.utils.data.Subset(dataset, trDataList))
+        tsData.append(torch.utils.data.Subset(dataset, tsDataList))
+        print(activity, len(trDataList), len(tsDataList), len(dataset))
+
+    trDataset = torch.utils.data.ConcatDataset(trData) # concatenating dataset lists
+    tsDataset = torch.utils.data.ConcatDataset(tsData)
+
+    if dataWin:
+        trLoader = DataLoader(trDataset, batch_size=batchSize, shuffle=True, generator=torch.Generator(device=device))
+        tsLoader = DataLoader(tsDataset, batch_size=batchSize, shuffle=True, generator=torch.Generator(device=device))
+    else:
+        trLoader = DataLoader(trDataset, batch_size=batchSize, shuffle=True, collate_fn=collate_fn)
+        tsLoader = DataLoader(tsDataset, batch_size=batchSize, shuffle=True, collate_fn=collate_fn)
+    print("# of tr data:", len(trDataset), "# of ts data:", len(tsDataset))
+
+    LSTMLoss = torch.nn.CrossEntropyLoss()
+    maxPatience = 40
+    nEpoch = 1000
+    if biDir:
+        LSTMName = "BiLSTM"
+    else:
+        LSTMName = "LSTM"
+
+    if surro:
+        modelName = dataType + '_surro_' + LSTMName + "_dS_" + str(dSamp)
+    else:
+        if targetType == 'lstm':
+            modelName = dataType + "_target_" + LSTMName + "_H_" + str(nHidden) + "_dS_" + str(dSamp)
+        else:
+            modelName = dataType + "_target_" + targetType + "_H_" + str(nHidden) + "_dS_" + str(dSamp)
+
+    if dataWin:
+        modelName = modelName + '_win_Bi'
+    HARNetSavePath = './../savedModels/LSTM/' + modelName + ".cpkt"
+
+    if modelWin:
+        if targetType == 'STC':
+            seqLen = 512
+            HARNet = LSTMNet_STC(nClasses=len(activities),\
+                            input_size=1,\
+                            bidirectional=biDir,\
+                            hidden_size=nHidden,\
+                            num_layers=1,\
+                            seq_length=seqLen,\
+                            device=device)  
+        elif targetType == 'att':
+            HARNet = LSTMNet_att(nClasses=len(activities),\
+                            input_size=nSubC*nRX,\
+                            bidirectional=biDir,\
+                            hidden_size=nHidden,\
+                            num_layers=1,\
+                            seq_length=seqLen,\
+                            device=device)
+
+        else:
+            HARNet = LSTMNet(nClasses=len(activities),\
+                            input_size=nSubC*nRX,\
+                            bidirectional=biDir,\
+                            hidden_size=nHidden,\
+                            num_layers=1,\
+                            seq_length=seqLen,\
+                            device=device)
+    else:
+        HARNet = VariableLSTMNet(nClasses=len(activities),\
+                        input_size=nSubC*nRX,\
+                        bidirectional=biDir,\
+                        hidden_size=nHidden,\
+                        num_layers=1,\
+                        device=device)
+    HARNet.to(device)
+    # HARNet = LSTMNet(nClasses=len(activities), bidirectional=bidirectional, input_size=nSubC*nRX,\
+    #     hidden_size=nHidden, num_layers=nLayer, seq_length=winLen//2, device=device)
+
+    HARNet.to(device)
+    if fromInit:
+        HARNet.apply(init_weights)
+    else:
+        HARNet.load_state_dict(torch.load(HARNetSavePath, map_location=device, weights_only=True))
+    opt = torch.optim.Adam(HARNet.parameters(), lr=LR)
+
+    bestAcc = 0.0
+    patience = 0
+    fastConvg = True
+
+    torch.set_num_threads(1)
+    print('save model path:', HARNetSavePath)
+    for epoch in range(nEpoch):
+        runningLoss = 0.0
+        HARNet.train()      
+        for trData in trLoader:
+            if dataWin:
+                trInput = trData['input']
+                trLabel = trData['label'].to(device)
+            else:
+                trInput, trLabel = trData
+            opt.zero_grad()
+            trInput = trInput[:, padLen:, :]
+            trOutput = HARNet(trInput)
+            trLabel = trLabel.to(device)
+            trloss = LSTMLoss(trOutput, trLabel)
+            trloss.backward()
+            opt.step()
+            runningLoss += trloss.item()
+            
+        avgTrLoss = runningLoss / len(trLoader)
+        accTrain = getAcc(trLoader,\
+                        HARNet,\
+                        HARNet,\
+                        dSamp,\
+                        dSamp,\
+                        varLen=(not dataWin),\
+                        seqLen=seqLen,\
+                        dataWin=dataWin)
+
+        runningLoss = 0.0
+        for tsData in tsLoader:
+            if dataWin:
+                tsInput = tsData['input']
+                tsLabel = tsData['label']
+            else:
+                tsInput, tsLabel = tsData
+            opt.zero_grad()
+            tsInput = tsInput[:, padLen:, :]            
+            tsOutput = HARNet(tsInput)
+            tsLabel = tsLabel.to(device)
+            tsloss = LSTMLoss(tsOutput, tsLabel)
+            runningLoss += tsloss.item()
+
+        avgTsLoss = runningLoss / len(tsLoader)
+        accTest = getAcc(tsLoader,\
+                        HARNet,\
+                        HARNet,\
+                        dSamp,\
+                        dSamp,\
+                        varLen=(not dataWin),\
+                        seqLen=seqLen,\
+                        dataWin=dataWin)
+
+        print('Epoch: %d, trLoss: %.3f, trAcc: %.3f, tsLoss: %.3f, tsAcc: %.3f'\
+            % (epoch, avgTrLoss, accTrain, avgTsLoss, accTest), end=' ')
+        if bestAcc < accTest:
+            bestAcc = accTest
+            print('saving model', end=' ')
+            torch.save(HARNet.state_dict(), HARNetSavePath)  # saving model with best test accuracy
+            patience = 0
+        print(' ')
+
+        # early stopping if model converges twice
+        patience += 1
+        if patience > maxPatience:
+            if fastConvg:
+                LR = LR/10
+                opt = torch.optim.Adam(HARNet.parameters(), lr=LR)
+                HARNet.load_state_dict(torch.load(HARNetSavePath, weights_only=True))
+                patience = 0
+                fastConvg = False
+                print('fast convergence ends')
+            else:
+                break
+
+    print('Training finished')
+
+
+if __name__ == "__main__":
+    main()
