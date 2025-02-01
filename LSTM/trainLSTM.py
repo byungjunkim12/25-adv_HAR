@@ -208,7 +208,7 @@ def main():
 
     if dataWin:
         modelName = modelName + '_win_Bi'
-    HARNetSavePath = './../savedModels/LSTM/' + modelName + ".cpkt"
+    HARNetSavePath = './../model/LSTM/' + modelName + ".cpkt"
 
     if modelWin:
         if targetType == 'STC':

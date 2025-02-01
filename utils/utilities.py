@@ -143,7 +143,7 @@ def getAcc(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
 
 
 def getPreds(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
-            varLen=False, dataWin=False, noiseAmpRatio=0.000001, noiseType='random',\
+            varLen=True, dataWin=False, noiseAmpRatio=0.000001, noiseType='random',\
             slideLen=200, seqLen=1000, print_time=False, trLoader=None, inputLenTime=5):
     nRX = 3
     # get predictions from network
@@ -350,7 +350,7 @@ def getPreds(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
     if print_time:
         end = time.time()
         print('time per example:', (end-start)/len(label_l))
-
+    
     return pred_l, label_l
 
 
