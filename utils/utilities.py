@@ -129,7 +129,7 @@ def getAcc(loader,\
         remoteAtt=True,\
         varLen=True,\
         dataWin=False,\
-        noiseAmpRatio = 0.0,\
+        noiseAmpRatio=0.0,\
         noiseType='random',\
         seqLen=1000,\
         trLoader=None):
@@ -176,8 +176,11 @@ def getPreds(loader,\
     device = modelTarget.device
     modelTarget.eval()
     pred_l  = []
-    label_l = [] 
-    
+    label_l = []
+
+
+    if noiseType == 'FGM':
+        modelSurro.train()    
     tsLoader = loader
     for batch in tsLoader:
         batchInput, batchLabel = batch
@@ -188,10 +191,17 @@ def getPreds(loader,\
         if noiseType == 'random':
             noise = torch.randn(batchInput.shape, device=device)
 
-        inputFlatten = batchInput.view(batchInput.shape[0], -1)
+        elif noiseType == 'FGM':
+            batchInput.requires_grad = True
+            modelSurro.zero_grad()
+            loss = nn.CrossEntropyLoss()
+            loss = loss(modelSurro(batchInput), batchLabel)
+            loss.backward()
+            noise = batchInput.grad.data            
+
         
         if remoteAtt:
-            noise = getMIMONoise(batchInput, noise, device)
+            # noise = getMIMONoise(batchInput, noise, device)
             LTF = torch.ones(batchInput.shape, device=device)
             noiseNorm = noiseAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
                 torch.div(noise, torch.mean(torch.abs(noise.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
@@ -200,10 +210,12 @@ def getPreds(loader,\
         else:
             noise = noise.view(batchInput.shape[0], -1)
             # noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
+            inputFlatten = batchInput.view(batchInput.shape[0], -1)
             inputNoiseFlatten = inputFlatten +\
                 torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
                 (LA.norm(inputFlatten, dim=1) * noiseAmpRatio).unsqueeze(1))
             batchInput = inputNoiseFlatten.view(batchInput.shape)
+            # print(LA.norm(inputNoiseFlatten), LA.norm(inputFlatten, dim=1) * noiseAmpRatio)
         batchTargetLabel = batchLabel
 
         outputs = modelTarget(batchInput)
