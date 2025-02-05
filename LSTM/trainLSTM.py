@@ -201,10 +201,10 @@ def main():
     if surro:
         modelName = dataType + '_surro_' + LSTMName + "_dS_" + str(dSamp)
     else:
-        if targetType == 'lstm':
-            modelName = dataType + "_target_" + LSTMName + "_H_" + str(nHidden) + "_dS_" + str(dSamp)
+        if targetType == 'LSTM':
+            modelName = dataType + "_target_" + LSTMName + "_dS_" + str(dSamp)
         else:
-            modelName = dataType + "_target_" + targetType + "_H_" + str(nHidden) + "_dS_" + str(dSamp)
+            modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp)
 
     if dataWin:
         modelName = modelName + '_win_Bi'

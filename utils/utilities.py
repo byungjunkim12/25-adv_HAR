@@ -67,7 +67,13 @@ class FGMDataset(Dataset):
         return {'obs': obs, 'label': label, 'FGM': FGM}
 
 class CSIDataset(Dataset):
-    def __init__(self, dataDict, device, normalize=False, nSubC=1, nRX=1, padLen=0):
+    def __init__(self,\
+                dataDict,\
+                device,\
+                normalize=False,\
+                nSubC=1,\
+                nRX=1,\
+                padLen=0):
         self.features = dataDict['input'] # using IQ sample value
         self.labels = dataDict['label']
         self.device = device
@@ -85,8 +91,6 @@ class CSIDataset(Dataset):
             
         data = torch.tensor(self.features[idx], device=self.device).float()
         # data = torch.tensor(self.features[idx], device=self.device)
-
-        # print('what', data.shape)
         data = data[self.padLen:, :]
         if self.normalize:
             data = data * torch.numel(data) /\
@@ -109,25 +113,35 @@ def getMIMONoise(batchInput, noise, device):
         noiseNRX = torch.cat((noiseNRX, noiseRX), 3)
         batchInputNRX = torch.cat((batchInputNRX, batchInputRX), 3)
     
-    noiseCoeffMIMO = torch.div(torch.mul(batchInputNRX, noiseNRX).sum(dim=3), (torch.square(batchInputNRX).sum(dim=3)+1e-9))
+    noiseCoeffMIMO = torch.div(torch.mul(batchInputNRX, noiseNRX).sum(dim=3),\
+                               (torch.square(batchInputNRX).sum(dim=3)+1e-9))
     for iRX in range(nRX):
         noise[:, :, iRX::nRX] = torch.mul((noiseCoeffMIMO-1), batchInput[:, :, iRX::nRX])
 
     return noise
 
 
-def getAcc(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
-        varLen=False, dataWin=False, noiseAmpRatio = 0.0, noiseType = 'random',\
-        seqLen=1000, trLoader=None):
-    '''
-    get accuracy from predictions
-    '''
+def getAcc(loader,\
+        modelTarget,\
+        modelSurro,\
+        dSampTarget,\
+        dSampSurro,\
+        remoteAtt=True,\
+        varLen=True,\
+        dataWin=False,\
+        noiseAmpRatio = 0.0,\
+        noiseType='random',\
+        seqLen=1000,\
+        trLoader=None):
+    
+    # get accuracy from predictions
     pred_l,label_l = getPreds(loader,\
                             modelTarget,\
                             modelSurro,\
                             dSampTarget,\
                             dSampSurro,\
-                            varLen,\
+                            remoteAtt=remoteAtt,\
+                            varLen=varLen,\
                             dataWin=dataWin,\
                             noiseAmpRatio=noiseAmpRatio,\
                             noiseType=noiseType,\
@@ -142,336 +156,65 @@ def getAcc(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
     return correct/len(pred_l)
 
 
-def getPreds(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
-            varLen=True, dataWin=False, noiseAmpRatio=0.000001, noiseType='random',\
-            slideLen=200, seqLen=1000, print_time=False, trLoader=None, inputLenTime=5):
-    nRX = 3
+def getPreds(loader,\
+            modelTarget,\
+            modelSurro,\
+            dSampTarget,\
+            dSampSurro,\
+            remoteAtt=True,\
+            varLen=True,\
+            dataWin=False,\
+            noiseAmpRatio=1e-6,\
+            noiseType='random',\
+            slideLen=200,\
+            seqLen=1000,\
+            trLoader=None,\
+            inputLenTime=5):
+    
     # get predictions from network
-    dSampRatio = int(dSampSurro/dSampTarget)
+    # dSampRatio = int(dSampSurro/dSampTarget)
     device = modelTarget.device
     modelTarget.eval()
     pred_l  = []
     label_l = [] 
     
-    if noiseType == 'FGM':
-        modelSurro.train()
-    elif noiseType == 'Univ':
-        modelSurro.train()
-        nClass = 0
-        for batch in trLoader:
-            batchInput, batchLabel = batch
-            if batchLabel.item() > nClass:
-                nClass = batchLabel.item()
-        nClass = nClass+1
-
-        avgNoiseList = [None] * nClass
-        longestLenList = [0] * nClass
-        for batch in trLoader:
-            batchInput, batchLabel = batch
-            if longestLenList[batchLabel.item()] < batchInput.size(1):
-                longestLenList[batchLabel.item()] = batchInput.size(1)
-                
-        for i in range(nClass):
-            avgNoiseList[i] = torch.zeros(1, longestLenList[i], batchInput.shape[-1], device=device)
-    elif noiseType == 'BC' or noiseType == 'GAIL':
-        modelSurro.eval()
-
-    start = time.time()
-    if noiseType == 'Univ':
-        tsLoader = trLoader
-    else:
-        tsLoader = loader
+    tsLoader = loader
     for batch in tsLoader:
-        if dataWin:
-            batchInput = batch['input']
-            batchLabel = batch['label']
-        else:
-            batchInput, batchLabel = batch
-
+        batchInput, batchLabel = batch
         batchLabel = batchLabel.to(device)
-        if dSampRatio != 1:
-            batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
-
-        inputFlatten = batchInput.view(batchInput.shape[0], -1)
-        noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
+        # if dSampRatio != 1:
+        #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
+        
         if noiseType == 'random':
             noise = torch.randn(batchInput.shape, device=device)
-            # print(batchInput.shape, noise.shape)
-            # noise = getMIMONoise(batchInput, noise, device)
-            noise = noise.view(batchInput.shape[0], -1)
-        elif noiseType == 'FGM' or noiseType == 'Univ':
-            batchInput.requires_grad = True
-            modelSurro.zero_grad()
-            loss = nn.CrossEntropyLoss()
-            loss = loss(modelSurro(batchInput), batchLabel)
-            loss.backward()
-            noise = batchInput.grad.data
-            if noiseType == 'FGM':
-                noise = getMIMONoise(batchInput, noise, device)
-            # print(noise)
-            noise = noise.view(batchInput.shape[0], -1)
-        elif noiseType == 'BC':
-            batchSurroInput = torch.Tensor().to(device)
-            for i in range(0, batchInput.shape[1]):
-                if i+inputLenTime > batchInput.shape[1]-1:
-                    break
-                targetInput = batchInput[:, i:i+inputLenTime, :]
-                targetInput = targetInput * torch.numel(targetInput) /\
-                    (LA.norm(targetInput) * targetInput.shape[-1])
-                batchSurroInput = torch.cat((batchSurroInput, targetInput), dim=0)
-            noise = torch.unsqueeze(modelSurro(batchSurroInput), 0)
-            batchInput = batchInput[:, inputLenTime:, :]
-            noise = getMIMONoise(batchInput, noise, device)
 
-            inputFlatten = batchInput.view(batchInput.shape[0], -1)
-            noise = noise.view(batchInput.shape[0], -1)
-        elif noiseType == 'GAIL':
-            batchSurroInput = torch.Tensor().to(device)
-            for i in range(0, inputLenTime):
-                targetInput = batchInput[:, i:i+(batchInput.shape[1]-inputLenTime), :]
-                # targetInput = targetInput * torch.numel(targetInput) /\
-                #     (LA.norm(targetInput) * targetInput.shape[-1])
-                batchSurroInput = torch.cat((batchSurroInput, targetInput), dim=2)
-            
-            distb = modelSurro(FloatTensor(batchSurroInput))
-            noise = distb.sample()
-            batchInput = batchInput[:, inputLenTime:, :]
-            # print(batchInput.shape, noise.shape)
-            noise = getMIMONoise(batchInput, noise, device)
-            # print(noise.shape, noiseNRX.shape, batchInput.shape, batchInputNRX.shape, noiseCoeffMIMO.shape)
-
-            inputFlatten = batchInput.view(batchInput.shape[0], -1)
-            noise = noise.view(batchInput.shape[0], -1)
-        
-        if noiseType == 'Univ':
-            noise = torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
-                noiseAmp.unsqueeze(1))
-
-            noise = noise.view(batchInput.shape)
-            noise = torch.from_numpy(signal.resample_poly(\
-                noise.cpu(), longestLenList[batchLabel.item()], noise.shape[1], axis=1)).to(device)
-            avgNoiseList[batchLabel.item()] += noise
-
-        else:
-            if varLen:
-                noise = torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
-                    noiseAmp.unsqueeze(1))
-                inputNoiseFlatten = inputFlatten + noise
-                batchInput = inputNoiseFlatten.view(batchInput.shape)
-                batchTargetLabel = batchLabel
-            else:
-                # batchInput = inputFlatten.view(batchInput.shape)
-                batchInputUpSamp = torch.from_numpy(signal.resample_poly(batchInput.detach().cpu(), dSampRatio, 1, axis=1)).to(device)
-                if batchInputUpSamp.shape[1] < seqLen:
-                    continue
-
-                batchTargetInput = torch.Tensor().to(device)
-                noise = noise.view(batchInput.shape)
-                noiseUpSamp = torch.from_numpy(signal.resample_poly(noise.detach().cpu(), dSampRatio, 1, axis=1)).to(device)
-                # print(batchInputUpSamp.shape, noiseUpSamp.shape, dSampRatio)
-                noiseTargetInput = torch.Tensor().to(device)
-                for i in range(0, batchInputUpSamp.shape[1], slideLen):
-                    if i+seqLen > batchInputUpSamp.shape[1]:
-                        break
-                    targetInput = batchInputUpSamp[:, i:i+seqLen, :]
-                    targetInput = targetInput * torch.numel(targetInput) /\
-                        (LA.norm(targetInput) * targetInput.shape[-1]) / (batchInputUpSamp.shape[0]**0.5)
-                    batchTargetInput = torch.cat((batchTargetInput, targetInput), dim=0)
-
-                    targetNoise = noiseUpSamp[:, i:i+seqLen, :]
-                    targetNoise = targetNoise * torch.numel(targetNoise) /\
-                        (LA.norm(targetNoise) * targetNoise.shape[-1]) * noiseAmpRatio
-
-                    noiseTargetInput = torch.cat((noiseTargetInput, targetNoise), dim=0)
-                # print(LA.norm(batchTargetInput[0, :, :]).item(), LA.norm(noiseTargetInput[0, :, :]).item())
-                batchTargetLabel = batchLabel * torch.ones(batchTargetInput.shape[0]).to(device)
-                batchInput = batchTargetInput + noiseTargetInput
-
-            outputs = modelTarget(batchInput)
-
-            pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
-            label_l.extend(batchTargetLabel.cpu().tolist())
-    
-    if noiseType == 'Univ':
-        for batch in loader:
-            batchInput, batchLabel = batch
-            batchLabel = batchLabel.to(device)
-            # if dSampRatio != 1:
-            #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
-
-            if varLen:
-                inputFlatten = batchInput.view(batchInput.shape[0], -1)
-                noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
-                noise = torch.from_numpy(signal.resample_poly(\
-                    avgNoiseList[batchLabel.item()].cpu(), batchInput.shape[1], longestLenList[batchLabel.item()], axis=1)).to(device)
-                noise = getMIMONoise(batchInput, noise, device)
-                noise = noise.view(batchInput.shape[0], -1)
-                noise = torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
-                            noiseAmp.unsqueeze(1))
-                # print(LA.norm(inputFlatten).item(), LA.norm(noise).item())
-                inputNoiseFlatten = inputFlatten + noise
-                batchInput = inputNoiseFlatten.view(batchInput.shape)
-                batchTargetLabel = batchLabel
-                # print(batchInput.shape, LA.norm(inputFlatten).item(), LA.norm(noise).item())
-
-            else:
-                if batchInput.shape[1] < seqLen:
-                    continue
-                
-                batchTargetInput = torch.Tensor().to(device)
-                # noiseAmp = LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1) * noiseAmpRatio
-                # print(batchInput.shape, longestLenList[batchLabel.item()])
-                noise = torch.from_numpy(signal.resample_poly(\
-                    avgNoiseList[batchLabel.item()].cpu(), batchInput.shape[1], longestLenList[batchLabel.item()], axis=1)).to(device)
-                noise = getMIMONoise(batchInput, noise, device)
-                noiseTargetInput = torch.Tensor().to(device)
-                for i in range(0, batchInput.shape[1], slideLen):
-                    if i+seqLen > batchInput.shape[1]:
-                        break
-                    targetInput = batchInput[:, i:i+seqLen, :]
-                    targetInput = targetInput * torch.numel(targetInput) /\
-                        (LA.norm(targetInput) * targetInput.shape[-1])
-                    batchTargetInput = torch.cat((batchTargetInput, targetInput), dim=0)
-
-                    targetNoise = noise[:, i:i+seqLen, :]
-                    targetNoise = targetNoise * torch.numel(targetNoise) /\
-                        (LA.norm(targetNoise) * targetNoise.shape[-1]) * noiseAmpRatio
-                    noiseTargetInput = torch.cat((noiseTargetInput, targetNoise), dim=0)
-
-                batchTargetLabel = batchLabel * torch.ones(batchTargetInput.shape[0]).to(device)
-                batchInput = batchTargetInput + noiseTargetInput
-                # print(batchInput.shape, LA.norm(batchTargetInput).item(), LA.norm(noiseTargetInput).item())
-    
-            outputs = modelTarget(batchInput)
-
-            pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
-            label_l.extend(batchTargetLabel.cpu().tolist())
-        
-    if print_time:
-        end = time.time()
-        print('time per example:', (end-start)/len(label_l))
-    
-    return pred_l, label_l
-
-
-
-def getPredsWin(loader, modelTarget, modelSurro, dSampTarget, dSampSurro,\
-             varLen=False, noiseAmpRatio = 0.0, noiseType = 'random', print_time = False):
-    # get predictions from network
-    device = modelTarget.device
-    modelTarget.eval()
-    pred_l   = []
-    label_l = [] 
-    
-    if noiseType == 'FGM':
-        modelSurro.train()
-    elif noiseType == 'Univ':
-        modelSurro.train()
-        nClass = 0
-        for batch in loader:
-            if varLen:
-                # batchInput, batchLabel, batchFGM = batch
-                batchInput, batchLabel = batch
-                if batchLabel.item() > nClass:
-                    nClass = batchLabel.item()
-            else:
-                batchInput = batch['input']
-                batchLabel = batch['label']
-                if torch.max(batchLabel) > nClass:
-                    nClass = torch.max(batchLabel).item()
-        nClass = nClass+1
-
-        avgNoiseList = [None] * nClass
-        longestLenList = [0] * nClass
-        for batch in loader:
-            if varLen:
-                # batchInput, batchLabel, batchFGM = batch
-                batchInput, batchLabel = batch
-                if longestLenList[batchLabel.item()] < batchInput.size(1):
-                    longestLenList[batchLabel.item()] = batchInput.size(1)
-            else:
-                batchInput = batch['input']
-                batchLabel = batch['label']
-            # nDataList[batchLabel.item()] += 1
-        
-        if varLen:
-            for i in range(nClass):
-                avgNoiseList[i] = torch.zeros(1, longestLenList[i], batchInput.shape[-1], device=device)
-
-    start = time.time()
-    for batch in loader:
-        if varLen:
-            # batchInput, batchLabel, batchFGM = batch
-            batchInput, batchLabel = batch
-        else:
-            batchInput = batch['input']
-            batchLabel = batch['label']
-        batchLabel = batchLabel.to(device)
-    
         inputFlatten = batchInput.view(batchInput.shape[0], -1)
-        noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
-        if noiseType == 'random':
-            noise = torch.randn(inputFlatten.shape, device=device)
-        elif noiseType == 'FGM' or noiseType == 'Univ':
-            batchInput.requires_grad = True
-            modelSurro.zero_grad()
-            loss = nn.CrossEntropyLoss()
-            loss = loss(modelSurro(batchInput), batchLabel)
-            loss.backward()
-            noise = (batchInput.grad.data).view(batchInput.shape[0], -1)
-                    
-        noise = torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
-                            noiseAmp.unsqueeze(1))
         
-        if noiseType == 'Univ':
-            noise = noise.view(batchInput.shape)
-            noise = torch.from_numpy(signal.resample_poly(\
-                noise.cpu(), longestLenList[batchLabel.item()], noise.shape[1], axis=1)).to(device)
-            avgNoiseList[batchLabel.item()] += noise
+        if remoteAtt:
+            noise = getMIMONoise(batchInput, noise, device)
+            LTF = torch.ones(batchInput.shape, device=device)
+            noiseNorm = noiseAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
+                torch.div(noise, torch.mean(torch.abs(noise.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
+            
+            batchInput = torch.mul(batchInput, (LTF+noiseNorm))
         else:
-            inputNoiseFlatten = inputFlatten + noise
-            batchInput = inputNoiseFlatten.view(batchInput.shape)
-            # print(LA.norm(batchInput).item(), LA.norm(inputFlatten).item(), LA.norm(noise).item())
-            # print(LA.norm(batchInput[0, :, :]).item())
-            outputs = modelTarget(batchInput)
-
-            pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
-            label_l.extend(batchLabel.cpu().tolist())
-    
-    if noiseType == 'Univ':
-        for batch in loader:
-            if varLen:
-                # batchInput, batchLabel, batchFGM = batch
-                batchInput, batchLabel = batch
-            else:
-                batchInput = batch['input']
-                batchLabel = batch['label']
-            batchLabel = batchLabel.to(device)
-            inputFlatten = batchInput.view(batchInput.shape[0], -1)
-            noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
-            noise = torch.from_numpy(signal.resample_poly(\
-                avgNoiseList[batchLabel.item()].cpu(), batchInput.shape[1], longestLenList[batchLabel.item()], axis=1)).to(device)
             noise = noise.view(batchInput.shape[0], -1)
-            
-            noise = torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
-                        noiseAmp.unsqueeze(1))
-            
-            inputNoiseFlatten = inputFlatten + noise
+            # noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
+            inputNoiseFlatten = inputFlatten +\
+                torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
+                (LA.norm(inputFlatten, dim=1) * noiseAmpRatio).unsqueeze(1))
             batchInput = inputNoiseFlatten.view(batchInput.shape)
-            outputs = modelTarget(batchInput)
+        batchTargetLabel = batchLabel
 
-            pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
-            label_l.extend(batchLabel.cpu().tolist())
-        
-    if print_time:
-        end = time.time()
-        print('time per example:', (end-start)/len(label_l))
-
+        outputs = modelTarget(batchInput)
+        pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
+        label_l.extend(batchTargetLabel.cpu().tolist())
+    
     return pred_l, label_l
 
 
 
-def getPredsGAIL(obs, noises, labels, model, noiseAmpRatio=0.0, padLen=0, print_time = False):
+def getPredsGAIL(obs, noises, labels, model, noiseAmpRatio=0.0, padLen=0):
     # get predictions from network
     device = model.device
     model.eval()
