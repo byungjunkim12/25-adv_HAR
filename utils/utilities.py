@@ -35,7 +35,7 @@ def init_weights(m):
         m.bias.data.fill_(0.1)
 
 class FGMDataset(Dataset):
-    def __init__(self, dataDict, device, normalize=True, nSubC=30, nRX=3, padLen=0, noiseAmpRatio=0.0):
+    def __init__(self, dataDict, device, normalize=True, nSubC=30, nRX=3, padLen=0, attAmpRatio=0.0):
         self.device = device
         self.obs = dataDict['obs'] # using IQ sample value
         self.FGM = dataDict['FGM']
@@ -43,7 +43,7 @@ class FGMDataset(Dataset):
         self.normalize = normalize
         self.nSubC = nSubC
         self.nRX = nRX
-        self.noiseAmpRatio = noiseAmpRatio
+        self.attAmpRatio = attAmpRatio
 
     def __len__(self):
         return len(self.obs)
@@ -61,7 +61,7 @@ class FGMDataset(Dataset):
             obs = obs.to(self.device) * torch.numel(obs) /\
                 (LA.norm(obs).to(self.device) * self.nSubC * self.nRX)
             FGM = FGM.to(self.device) * torch.numel(FGM) /\
-                (LA.norm(FGM).to(self.device) * self.nSubC * self.nRX) * self.noiseAmpRatio
+                (LA.norm(FGM).to(self.device) * self.nSubC * self.nRX) * self.attAmpRatio
         label = self.labels[idx].clone().detach()
         
         return {'obs': obs, 'label': label, 'FGM': FGM}
@@ -132,7 +132,7 @@ def getAcc(loader,\
         remoteAtt=True,\
         varLen=True,\
         dataWin=False,\
-        noiseAmpRatio=0.0,\
+        attAmpRatio=0.0,\
         attType='random',\
         seqLen=1000,\
         trLoader=None):
@@ -146,7 +146,7 @@ def getAcc(loader,\
                             remoteAtt=remoteAtt,\
                             varLen=varLen,\
                             dataWin=dataWin,\
-                            noiseAmpRatio=noiseAmpRatio,\
+                            attAmpRatio=attAmpRatio,\
                             attType=attType,\
                             seqLen=seqLen,\
                             trLoader=trLoader)
@@ -167,7 +167,7 @@ def getPreds(loader,\
             remoteAtt=True,\
             varLen=True,\
             dataWin=False,\
-            noiseAmpRatio=1e-6,\
+            attAmpRatio=1e-6,\
             attType='random',\
             slideLen=200,\
             seqLen=1000,\
@@ -181,9 +181,11 @@ def getPreds(loader,\
     pred_l  = []
     label_l = []
 
-
-    if attType == 'FGM':
-        modelSurro.train()    
+    if attType == 'whiteFGM':
+        modelTarget.train()
+    elif attType == 'blackFGM':
+        modelSurro.train()
+        
     tsLoader = loader
     for batch in tsLoader:
         batchInput, batchLabel = batch
@@ -194,30 +196,33 @@ def getPreds(loader,\
         if attType == 'random':
             noise = torch.randn(batchInput.shape, device=device)
 
-        elif attType == 'FGM':
+        elif 'FGM' in attType:
             batchInput.requires_grad = True
-            modelSurro.zero_grad()
             loss = nn.CrossEntropyLoss()
-            loss = loss(modelSurro(batchInput), batchLabel)
+            if attType == 'whiteFGM':
+                modelTarget.zero_grad()
+                loss = loss(modelTarget(batchInput), batchLabel)
+            elif attType == 'blackFGM':
+                modelSurro.zero_grad()
+                loss = loss(modelSurro(batchInput), batchLabel)
             loss.backward()
-            noise = batchInput.grad.data            
+            noise = batchInput.grad.data
 
-        
         if remoteAtt:
             noise = getMIMONoise(batchInput, noise, device)
             LTF = torch.ones(batchInput.shape, device=device)
-            noiseNorm = noiseAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
+            noiseNorm = attAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
                 torch.div(noise, torch.mean(torch.abs(noise.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
             batchInput = torch.mul(batchInput, (LTF+noiseNorm))
         else:
             noise = noise.view(batchInput.shape[0], -1)
-            # noiseAmp = LA.norm(inputFlatten, dim=1) * noiseAmpRatio
+            # noiseAmp = LA.norm(inputFlatten, dim=1) * attAmpRatio
             inputFlatten = batchInput.view(batchInput.shape[0], -1)
             inputNoiseFlatten = inputFlatten +\
                 torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
-                (LA.norm(inputFlatten, dim=1) * noiseAmpRatio).unsqueeze(1))
+                (LA.norm(inputFlatten, dim=1) * attAmpRatio).unsqueeze(1))
             batchInput = inputNoiseFlatten.view(batchInput.shape)
-            # print(LA.norm(inputNoiseFlatten), LA.norm(inputFlatten, dim=1) * noiseAmpRatio)
+            # print(LA.norm(inputNoiseFlatten), LA.norm(inputFlatten, dim=1) * attAmpRatio)
         batchTargetLabel = batchLabel
 
         outputs = modelTarget(batchInput)
@@ -228,7 +233,7 @@ def getPreds(loader,\
 
 
 
-def getPredsGAIL(obs, noises, labels, model, noiseAmpRatio=0.0, padLen=0):
+def getPredsGAIL(obs, noises, labels, model, attAmpRatio=0.0, padLen=0):
     # get predictions from network
     device = model.device
     model.eval()
@@ -239,9 +244,9 @@ def getPredsGAIL(obs, noises, labels, model, noiseAmpRatio=0.0, padLen=0):
     for ob, noise, label in zip(obs, noises, labels):
         # print("ob", ob.shape, "noise", noise.shape)
         obWoPad = ob[padLen:, :]
-        # print('obWoPad:', obWoPad.shape, 'noise:', noise.shape, noiseAmpRatio)
+        # print('obWoPad:', obWoPad.shape, 'noise:', noise.shape, attAmpRatio)
         obFlatten = torch.flatten(obWoPad)
-        noiseAmp = LA.norm(obFlatten) * noiseAmpRatio
+        noiseAmp = LA.norm(obFlatten) * attAmpRatio
         noiseFlatten = torch.flatten(noise)
         noiseNormalized = torch.mul(torch.div(noiseFlatten,\
                 LA.norm(noiseFlatten)), noiseAmp)
