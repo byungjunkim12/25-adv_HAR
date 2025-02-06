@@ -104,19 +104,22 @@ class CSIDataset(Dataset):
 
 def getMIMONoise(batchInput, noise, device):
     nRX = 3
+    nSubC = 30
+
     batchInputNRX = torch.Tensor().to(device)
     noiseNRX = torch.Tensor().to(device)
+    # print(batchInput.shape, noise.shape)
     for iRX in range(nRX):
-        batchInputRX = torch.unsqueeze(batchInput[:, :, iRX::nRX], 3)
-        noiseRX = torch.unsqueeze(noise[:, :, iRX::nRX], 3)
-        
+        batchInputRX = torch.unsqueeze(batchInput[:, :, (iRX*nSubC):((iRX+1)*nSubC)], 3)
+        noiseRX = torch.unsqueeze(noise[:, :, (iRX*nSubC):((iRX+1)*nSubC)], 3)
+
         noiseNRX = torch.cat((noiseNRX, noiseRX), 3)
         batchInputNRX = torch.cat((batchInputNRX, batchInputRX), 3)
     
     noiseCoeffMIMO = torch.div(torch.mul(batchInputNRX, noiseNRX).sum(dim=3),\
                                (torch.square(batchInputNRX).sum(dim=3)+1e-9))
     for iRX in range(nRX):
-        noise[:, :, iRX::nRX] = torch.mul((noiseCoeffMIMO-1), batchInput[:, :, iRX::nRX])
+        noise[:, :, (iRX*nSubC):((iRX+1)*nSubC)] = noiseCoeffMIMO
 
     return noise
 
@@ -130,7 +133,7 @@ def getAcc(loader,\
         varLen=True,\
         dataWin=False,\
         noiseAmpRatio=0.0,\
-        noiseType='random',\
+        attType='random',\
         seqLen=1000,\
         trLoader=None):
     
@@ -144,7 +147,7 @@ def getAcc(loader,\
                             varLen=varLen,\
                             dataWin=dataWin,\
                             noiseAmpRatio=noiseAmpRatio,\
-                            noiseType=noiseType,\
+                            attType=attType,\
                             seqLen=seqLen,\
                             trLoader=trLoader)
 
@@ -165,7 +168,7 @@ def getPreds(loader,\
             varLen=True,\
             dataWin=False,\
             noiseAmpRatio=1e-6,\
-            noiseType='random',\
+            attType='random',\
             slideLen=200,\
             seqLen=1000,\
             trLoader=None,\
@@ -179,7 +182,7 @@ def getPreds(loader,\
     label_l = []
 
 
-    if noiseType == 'FGM':
+    if attType == 'FGM':
         modelSurro.train()    
     tsLoader = loader
     for batch in tsLoader:
@@ -188,10 +191,10 @@ def getPreds(loader,\
         # if dSampRatio != 1:
         #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
         
-        if noiseType == 'random':
+        if attType == 'random':
             noise = torch.randn(batchInput.shape, device=device)
 
-        elif noiseType == 'FGM':
+        elif attType == 'FGM':
             batchInput.requires_grad = True
             modelSurro.zero_grad()
             loss = nn.CrossEntropyLoss()
@@ -201,11 +204,10 @@ def getPreds(loader,\
 
         
         if remoteAtt:
-            # noise = getMIMONoise(batchInput, noise, device)
+            noise = getMIMONoise(batchInput, noise, device)
             LTF = torch.ones(batchInput.shape, device=device)
             noiseNorm = noiseAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
                 torch.div(noise, torch.mean(torch.abs(noise.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
-            
             batchInput = torch.mul(batchInput, (LTF+noiseNorm))
         else:
             noise = noise.view(batchInput.shape[0], -1)
