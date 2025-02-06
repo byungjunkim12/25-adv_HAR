@@ -102,26 +102,26 @@ class CSIDataset(Dataset):
         return {'input': data, 'label': label}
 
 
-def getMIMONoise(batchInput, noise, device):
+def getAdvMIMO(batchInput, attSig, device):
     nRX = 3
     nSubC = 30
 
     batchInputNRX = torch.Tensor().to(device)
-    noiseNRX = torch.Tensor().to(device)
-    # print(batchInput.shape, noise.shape)
+    attSigNRX = torch.Tensor().to(device)
+    # print(batchInput.shape, attSigNRX.shape)
     for iRX in range(nRX):
         batchInputRX = torch.unsqueeze(batchInput[:, :, (iRX*nSubC):((iRX+1)*nSubC)], 3)
-        noiseRX = torch.unsqueeze(noise[:, :, (iRX*nSubC):((iRX+1)*nSubC)], 3)
+        attSigRX = torch.unsqueeze(attSig[:, :, (iRX*nSubC):((iRX+1)*nSubC)], 3)
 
-        noiseNRX = torch.cat((noiseNRX, noiseRX), 3)
+        attSigNRX = torch.cat((attSigNRX, attSigRX), 3)
         batchInputNRX = torch.cat((batchInputNRX, batchInputRX), 3)
     
-    noiseCoeffMIMO = torch.div(torch.mul(batchInputNRX, noiseNRX).sum(dim=3),\
+    attSigCoeffMIMO = torch.div(torch.mul(batchInputNRX, attSigNRX).sum(dim=3),\
                                (torch.square(batchInputNRX).sum(dim=3)+1e-9))
     for iRX in range(nRX):
-        noise[:, :, (iRX*nSubC):((iRX+1)*nSubC)] = noiseCoeffMIMO
+        attSig[:, :, (iRX*nSubC):((iRX+1)*nSubC)] = attSigCoeffMIMO
 
-    return noise
+    return attSig
 
 
 def getAcc(loader,\
@@ -194,7 +194,7 @@ def getPreds(loader,\
         #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
         
         if attType == 'random':
-            noise = torch.randn(batchInput.shape, device=device)
+            attSig = torch.randn(batchInput.shape, device=device)
 
         elif 'FGM' in attType:
             batchInput.requires_grad = True
@@ -206,23 +206,23 @@ def getPreds(loader,\
                 modelSurro.zero_grad()
                 loss = loss(modelSurro(batchInput), batchLabel)
             loss.backward()
-            noise = batchInput.grad.data
+            attSig = batchInput.grad.data
 
         if remoteAtt:
-            noise = getMIMONoise(batchInput, noise, device)
+            attSig = getAdvMIMO(batchInput, attSig, device)
             LTF = torch.ones(batchInput.shape, device=device)
-            noiseNorm = attAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
-                torch.div(noise, torch.mean(torch.abs(noise.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
-            batchInput = torch.mul(batchInput, (LTF+noiseNorm))
+            attSigNorm = attAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
+                torch.div(attSig, torch.mean(torch.abs(attSig.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
+            batchInput = torch.mul(batchInput, (LTF+attSigNorm))
         else:
-            noise = noise.view(batchInput.shape[0], -1)
-            # noiseAmp = LA.norm(inputFlatten, dim=1) * attAmpRatio
+            attSig = attSig.view(batchInput.shape[0], -1)
+            # attSigAmp = LA.norm(inputFlatten, dim=1) * attAmpRatio
             inputFlatten = batchInput.view(batchInput.shape[0], -1)
-            inputNoiseFlatten = inputFlatten +\
-                torch.mul(torch.div(noise, LA.norm(noise, dim=1).unsqueeze(1)),\
+            inputAttSigFlatten = inputFlatten +\
+                torch.mul(torch.div(attSig, LA.norm(attSig, dim=1).unsqueeze(1)),\
                 (LA.norm(inputFlatten, dim=1) * attAmpRatio).unsqueeze(1))
-            batchInput = inputNoiseFlatten.view(batchInput.shape)
-            # print(LA.norm(inputNoiseFlatten), LA.norm(inputFlatten, dim=1) * attAmpRatio)
+            batchInput = inputAttSigFlatten.view(batchInput.shape)
+            # print(LA.norm(inputAttSigFlatten), LA.norm(inputFlatten, dim=1) * attAmpRatio)
         batchTargetLabel = batchLabel
 
         outputs = modelTarget(batchInput)
