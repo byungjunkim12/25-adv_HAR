@@ -183,9 +183,46 @@ def getPreds(loader,\
 
     if attType == 'whiteFGM':
         modelTarget.train()
-    elif attType == 'blackFGM':
+    elif attType == 'blackFGM' or attType == 'univFGM':
         modelSurro.train()
+
+    if attType == 'univFGM':        
+        labelList = list()
+        lenList = list()
+        for batch in trLoader:
+            batchInput, batchLabel = batch
+            for input, label in zip(batchInput, batchLabel):
+                labelList.append(label.item())
+                lenList.append(input.size(0))
         
+        classList = set(labelList)
+        longestLenList = list()
+        avgAttSigList = list()
+        for classElem in classList:
+            longestLenList.append(max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem]))
+            avgAttSigList.append(torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device))
+        
+        for batch in trLoader:
+            batchInput, batchLabel = batch
+            batchLabel = batchLabel.to(device)
+
+            batchInput.requires_grad = True
+            loss = nn.CrossEntropyLoss()
+            modelSurro.zero_grad()
+            loss = loss(modelSurro(batchInput), batchLabel)
+            loss.backward()
+            attSigBatch = batchInput.grad.data
+
+            for attSig, label in zip(attSigBatch, batchLabel):
+                attSigResam = torch.from_numpy(signal.resample_poly(attSig.cpu(),\
+                                                longestLenList[label.item()],\
+                                                attSig.size(0),\
+                                                axis=0)).to(device)
+                attSigNorm = torch.div(attSigResam.view(1, -1),\
+                                                LA.norm(attSigResam.view(1, -1), dim=1).unsqueeze(1))\
+                                                .view(longestLenList[label.item()], -1)
+                avgAttSigList[label.item()] += attSigNorm
+
     tsLoader = loader
     for batch in tsLoader:
         batchInput, batchLabel = batch
@@ -196,7 +233,7 @@ def getPreds(loader,\
         if attType == 'random':
             attSig = torch.randn(batchInput.shape, device=device)
 
-        elif 'FGM' in attType:
+        elif attType == 'whiteFGM' or attType == 'blackFGM':
             batchInput.requires_grad = True
             loss = nn.CrossEntropyLoss()
             if attType == 'whiteFGM':
@@ -205,15 +242,27 @@ def getPreds(loader,\
             elif attType == 'blackFGM':
                 modelSurro.zero_grad()
                 loss = loss(modelSurro(batchInput), batchLabel)
+            
             loss.backward()
             attSig = batchInput.grad.data
-
+        
+        elif attType == 'univFGM':
+            attSig = torch.from_numpy(\
+                signal.resample_poly(\
+                avgAttSigList[batchLabel.item()].cpu(),\
+                batchInput.size(1),\
+                longestLenList[batchLabel.item()],\
+                axis=1)).to(device)
+            # print(attSig.shape, batchInput.shape)
+            # should be checked if it can handle batchSize > 1
+            
         if remoteAtt:
             attSig = getAdvMIMO(batchInput, attSig, device)
             LTF = torch.ones(batchInput.shape, device=device)
             attSigNorm = attAmpRatio * torch.mean(torch.abs(LTF.view(batchInput.shape[0], -1)), dim=1) *\
                 torch.div(attSig, torch.mean(torch.abs(attSig.view(batchInput.shape[0], -1)), dim=1).unsqueeze(1))
             batchInput = torch.mul(batchInput, (LTF+attSigNorm))
+
         else:
             attSig = attSig.view(batchInput.shape[0], -1)
             # attSigAmp = LA.norm(inputFlatten, dim=1) * attAmpRatio
@@ -224,11 +273,11 @@ def getPreds(loader,\
             batchInput = inputAttSigFlatten.view(batchInput.shape)
             # print(LA.norm(inputAttSigFlatten), LA.norm(inputFlatten, dim=1) * attAmpRatio)
         batchTargetLabel = batchLabel
-
+        
         outputs = modelTarget(batchInput)
         pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
         label_l.extend(batchTargetLabel.cpu().tolist())
-    
+            
     return pred_l, label_l
 
 
