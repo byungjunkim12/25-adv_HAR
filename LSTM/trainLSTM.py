@@ -58,8 +58,7 @@ def main():
         nRX = 3
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
 
-    print('json:', inputJsonFileName, 'device:', device)
-
+    print('TrainLSTM, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
     dataPath = dataPathBase + "HAR_" + dataType + "/"
     if dataType == 'JAR':
@@ -77,20 +76,17 @@ def main():
             dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
             
     dataDict = {file:[] for file in activities}
-    for actInd, activity in enumerate(activities):
+    for actIdx, activity in enumerate(activities):
         longestLen = 0
         dataDict[activity] = defaultdict(list)
 
-        if dataWin:
-            xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
-        else:
-            xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
+        xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
         for dataInd, data in enumerate(xxLoadNP):
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
             # print(data.shape)
             dataDict[activity]['input'].append(data)
-            dataDict[activity]['label'] = actInd*torch.ones((xxLoadNP.shape[0]), dtype=int, device=device)
+            dataDict[activity]['label'] = actIdx*torch.ones((xxLoadNP.shape[0]), dtype=int, device=device)
         # print(activity+":", dataDict[activity]['input'].shape)
 
     # split data into train and test
@@ -167,13 +163,15 @@ def main():
 
         elif dataType == "TAR":
             seqLen = 1000
-            if dataWin:
-                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
-                tsDataList = list(set(range(len(dataset))) - set(trDataList))
-            else:
-                tsDataList = [0, 1, 3, 4, 7, 10, 11, 13, 14, 15, 21, 22, 24, 27, 28, 29, 30, 32, 39,\
-                    40, 41, 42, 43, 46, 49, 52, 53, 55, 59, 60, 61, 62, 63, 67, 68, 69, 70, 73, 76, 78]
-                trDataList = list(set(range(len(dataset))) - set(tsDataList))
+            if actIndex == 0:
+                surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
+                               44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
+                if surro:
+                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                else:
+                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
 
         trData.append(torch.utils.data.Subset(dataset, trDataList))
         tsData.append(torch.utils.data.Subset(dataset, tsDataList))
@@ -247,8 +245,6 @@ def main():
     HARNet.to(device)
     # HARNet = LSTMNet(nClasses=len(activities), bidirectional=bidirectional, input_size=nSubC*nRX,\
     #     hidden_size=nHidden, num_layers=nLayer, seq_length=winLen//2, device=device)
-
-    HARNet.to(device)
     if fromInit:
         HARNet.apply(init_weights)
     else:
