@@ -20,7 +20,7 @@ def collate_fn(batch):
         inputs.append(batch[i]['input'])
         labels.append(batch[i]['label'])
     
-    inputs_padded = pad_sequence([torch.tensor(seq) for seq in inputs],\
+    inputs_padded = pad_sequence([seq.clone().detach() for seq in inputs],\
                                 batch_first=True,\
                                 padding_value=0)
     labels = torch.tensor(labels)
@@ -29,7 +29,7 @@ def collate_fn(batch):
         FGMs = []
         for i in range(len(batch)):
             FGMs.append(batch[i]['FGM'])
-        FGMs = pad_sequence([torch.tensor(seq) for seq in FGMs],\
+        FGMs = pad_sequence([seq.clone().detach() for seq in FGMs],\
                             batch_first=True,\
                             padding_value=0)
 
@@ -70,7 +70,8 @@ class CSIDataset(Dataset):
             idx = idx.tolist()
             
         data = torch.tensor(self.features[idx], device=self.device).float()
-        label = torch.tensor(self.labels[idx], device=self.device).long()
+        label = self.labels[idx].clone().detach().long()
+        # label = torch.tensor(self.labels[idx], device=self.device).long()
 
         data = data[self.padLen:, :]
         if self.normalize:
@@ -226,7 +227,7 @@ def getPreds(loader,\
         # if dSampRatio != 1:
         #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
         
-        if inputLen > 0 and (attType != 'BC' and attType != 'GAIL'):
+        if attType != 'BC' and attType != 'GAIL':
             batchInput = batchInput[:, inputLen:, :]
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
             batchInput = (torch.div(batchInputFlatten,\
@@ -254,10 +255,32 @@ def getPreds(loader,\
             # should be checked if it can handle batchSize > 1
 
         elif attType == 'BC':
+            # print(batchInput.shape, end=' ')
             batchInputBC = torch.stack([batchInput[0, i:i+inputLen, :]\
                         for i in range(batchInput.shape[1]-inputLen)], dim=0)
             attSig = modelSurro(batchInputBC).unsqueeze(0)
-        
+            batchInput = batchInput[:, inputLen:, :]
+            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
+            batchInput = (torch.div(batchInputFlatten,\
+                        LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
+                        torch.numel(batchInput) / batchInput.shape[-1])\
+                        .view(batchInput.shape)
+            
+        elif attType == 'GAIL':
+            # inputLen = batchInput.shape[1] - inputLen
+            obsData = torch.cat([batchInput[:, i:(i + batchInput.shape[1] - inputLen), :]\
+                        for i in range(inputLen)], dim=2)
+            obsDataSq = torch.squeeze(obsData)
+            # print(batchInput.shape, obsData.shape, obsDataSq.shape)
+            attSig = torch.unsqueeze(modelSurro(obsDataSq), 0)
+            # print(batchInput.shape, attSig.shape)
+            batchInput = batchInput[:, inputLen:, :]
+            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
+            batchInput = (torch.div(batchInputFlatten,\
+                        LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
+                        torch.numel(batchInput) / batchInput.shape[-1])\
+                        .view(batchInput.shape)
+
         # print(batchInput.shape, attSig.shape)
 
         if remoteAtt:

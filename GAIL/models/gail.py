@@ -123,7 +123,7 @@ class varGAIL(Module):
 
             print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
             lineBreakCount += 1
-            if lineBreakCount == 8 and lineBreakCount != len(attAmpRatioList):
+            if lineBreakCount == 5 and lineBreakCount != len(attAmpRatioList):
                 print('')
                 lineBreakCount = -1
         if lineBreakCount != 0:
@@ -156,295 +156,273 @@ class varGAIL(Module):
 
             print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
             lineBreakCount += 1
-            if lineBreakCount == 8 and lineBreakCount != len(attAmpRatioList):
+            if lineBreakCount == 5 and lineBreakCount != len(attAmpRatioList):
                 print('')
                 lineBreakCount = -1
         if lineBreakCount != 0:
             print('')
 
-        # print("GAIL training starts!")
-        # bestAcc = [1.001, 1.001, 1.001]
-        # accHistory = np.zeros((num_iters, len(noiseAmpRatioList)))
-        # scoreVHistory = np.zeros((num_iters, 3)) # 0:agentScore, 1:expScore, 2:v
-        # for iIter in range(num_iters):
-        #     if lineBreakCount != 0 and iIter!= 0:
-        #         print('')
-        #     print('It {}'.format(iIter), end=' ')
+        print("GAIL training starts!")
+        bestAcc = [1.001, 1.001, 1.001]
+        accHistory = np.zeros((num_iters, len(attAmpRatioList)))
+        scoreVHistory = np.zeros((num_iters, 3)) # 0:agentScore, 1:expScore, 2:v
+        for iIter in range(num_iters):
+            if lineBreakCount != 0 and iIter!= 0:
+                print('')
+            print('It {}'.format(iIter), end=' ')
 
-        #     obs = []
-        #     acts = []
-        #     rets = []
-        #     advs = []
-        #     gms = []
-        #     agentScores = []
+            obs = []
+            acts = []
+            rets = []
+            advs = []
+            gms = []
+            agentScores = []
 
-        #     correct = [0. for _ in noiseAmpRatioList]
-        #     for trAgentData in trAgentLoader:
-        #         seqLength = trAgentData['obs'].shape[1] - self.padLen
-        #         obsData = torch.Tensor().to(self.device)
-        #         for inputIndex in range(self.inputLenTime):
-        #             obsData = torch.cat((obsData, trAgentData['obs']\
-        #                     [:, self.padLen - self.inputLenTime + inputIndex - self.delayLen + 1:\
-        #                     self.padLen - self.inputLenTime + inputIndex - self.delayLen + seqLength + 1, :]), dim=2)
-        #         # obsData = torch.cat((obsData, trAgentData['obs'][:, padLen:, :]), dim=2)
-        #         obsDataSq = torch.squeeze(obsData, 0)
-        #         actsDataSq = self.act(obsDataSq)
-        #         actsData = torch.unsqueeze(actsDataSq, 0)
+            correct = [0. for _ in attAmpRatioList]
+            for trAgentData in trAgentLoader:
+                trAgentObs, _, _ = trAgentData
+                seqLength = trAgentObs.shape[1] - self.padLen
+                obsData = torch.Tensor().to(self.device)
+                for inputIndex in range(self.inputLen):
+                    obsData = torch.cat((obsData, trAgentObs\
+                        [:, inputIndex : (inputIndex + seqLength), :]), dim=2)
+                obsDataSq = torch.squeeze(obsData, 0)
+                actsDataSq = self.act(obsDataSq)
+                actsData = torch.unsqueeze(actsDataSq, 0)
 
-        #         obs.append(obsDataSq)
-        #         acts.append(actsDataSq)
-        #         agentScores.append(self.d.get_logits(obsDataSq, actsDataSq))
+                obs.append(obsDataSq)
+                acts.append(actsDataSq)
+                agentScores.append(self.d.get_logits(obsDataSq, actsDataSq))
 
-        #         gmsData = torch.pow(gae_gamma, torch.arange(seqLength)).to(self.device)
-        #         lmbsData = torch.pow(gae_lambda, torch.arange(seqLength)).to(self.device)
-        #         costsData = (-1) * torch.log(self.d(obsDataSq, actsDataSq)).squeeze().detach()
-        #         discCostsData = gmsData * costsData
-        #         discRetsData = torch.flip(torch.flip(\
-        #                 discCostsData.to(self.device), dims=[0]).cumsum(dim=0), dims=[0])
-        #         retsData = discRetsData / gmsData
+                gmsData = torch.pow(gae_gamma, torch.arange(seqLength)).to(self.device)
+                lmbsData = torch.pow(gae_lambda, torch.arange(seqLength)).to(self.device)
+                costsData = (-1) * torch.log(self.d(obsDataSq, actsDataSq)).squeeze().detach()
+                discCostsData = gmsData * costsData
+                discRetsData = torch.flip(torch.flip(\
+                        discCostsData.to(self.device), dims=[0]).cumsum(dim=0), dims=[0])
+                retsData = discRetsData / gmsData
 
-        #         self.v.eval()
-        #         currVals = self.v(obsDataSq).detach()
-        #         nextVals = torch.cat((self.v(obsDataSq)[1:], torch.zeros(1, 1, device=self.device)))
-        #         deltasData = costsData.unsqueeze(-1) + gae_gamma * nextVals - currVals
-        #         advsData = FloatTensor([
-        #                 ((gmsData * lmbsData)[:seqLength - j].unsqueeze(-1) * deltasData[j:]).sum()
-        #                 for j in range(seqLength)]).to(self.device)
+                self.v.eval()
+                currVals = self.v(obsDataSq).detach()
+                nextVals = torch.cat((self.v(obsDataSq)[1:], torch.zeros(1, 1, device=self.device)))
+                deltasData = costsData.unsqueeze(-1) + gae_gamma * nextVals - currVals
+                advsData = FloatTensor([
+                        ((gmsData * lmbsData)[:seqLength - j].unsqueeze(-1) * deltasData[j:]).sum()
+                        for j in range(seqLength)]).to(self.device)
                 
-        #         gms.append(gmsData)
-        #         rets.append(retsData)
-        #         advs.append(advsData)
+                gms.append(gmsData)
+                rets.append(retsData)
+                advs.append(advsData)
 
-        #     if normalize_advantage:
-        #         advFlatten = torch.Tensor().to(self.device)
-        #         for adv in advs:
-        #             advFlatten = torch.cat((advFlatten, adv))
+            if normalize_advantage:
+                advFlatten = torch.Tensor().to(self.device)
+                for adv in advs:
+                    advFlatten = torch.cat((advFlatten, adv))
 
-        #         advFlatten = (advFlatten - advFlatten.mean()) / advFlatten.std()
-        #         cumIndex = 0
+                advFlatten = (advFlatten - advFlatten.mean()) / advFlatten.std()
+                cumIndex = 0
                 
-        #         advsNorm = []
-        #         for adv in advs:
-        #             advsNorm.append(advFlatten[cumIndex:cumIndex+len(adv)])
-        #             cumIndex += len(adv)
-        #         advs = advsNorm
+                advsNorm = []
+                for adv in advs:
+                    advsNorm.append(advFlatten[cumIndex:cumIndex+len(adv)])
+                    cumIndex += len(adv)
+                advs = advsNorm
 
-        #     self.d.train()
-        #     expObs = []
-        #     expActs = []
-        #     expScores = []
-        #     for trExpData in trExpLoader:
-        #         seqLength = trExpData['obs'].shape[1] - self.padLen
-        #         expObsData = torch.Tensor().to(self.device)
-        #         for inputIndex in range(self.inputLenTime):
-        #             expObsData = torch.cat((expObsData, trExpData['obs']\
-        #                     [:, self.padLen - self.inputLenTime + inputIndex - self.delayLen + 1:\
-        #                     self.padLen - self.inputLenTime + inputIndex - self.delayLen + seqLength + 1, :]), dim=2)
-        #         # expObsData = torch.cat((expObsData, trExpData['obs'][:, padLen:, :]), dim=2)
-        #         expObsDataSq = torch.squeeze(expObsData, 0)
-        #         expActsDataSq = self.act(expObsDataSq)
+            self.d.train()
+            expObs = []
+            expActs = []
+            expScores = []
+            for trExpData in trExpLoader:
+                trExpObs, _, _ = trExpData
+                seqLength = trExpObs.shape[1] - self.padLen
+                expObsData = torch.Tensor().to(self.device)
+                for inputIndex in range(self.inputLen):
+                    expObsData = torch.cat((expObsData, trExpObs\
+                        [:, inputIndex:(inputIndex + seqLength), :]), dim=2)
+                # expObsData = torch.cat((expObsData, trExpData['obs'][:, padLen:, :]), dim=2)
+                expObsDataSq = torch.squeeze(expObsData, 0)
+                expActsDataSq = self.act(expObsDataSq)
 
-        #         expObs.append(expObsDataSq)
-        #         expActs.append(expActsDataSq)
-        #         expScores.append(self.d.get_logits(expObsDataSq, expActsDataSq))
+                expObs.append(expObsDataSq)
+                expActs.append(expActsDataSq)
+                expScores.append(self.d.get_logits(expObsDataSq, expActsDataSq))
             
-        #     opt_d.zero_grad()
-        #     lossAgent = 0
-        #     meanScoreAgent = []
-        #     for agentScore in agentScores:
-        #         lossAgent += torch.nn.functional.binary_cross_entropy_with_logits(\
-        #             agentScore, torch.ones_like(agentScore))
-        #         meanScoreAgent.append(agentScore.mean().item())
-        #     lossExp = 0
-        #     meanScoreExp = []
-        #     for expScore in expScores:
-        #         lossExp += torch.nn.functional.binary_cross_entropy_with_logits(\
-        #             expScore, torch.zeros_like(expScore))
-        #         meanScoreExp.append(expScore.mean().item())
-        #     loss = (lossAgent / len(agentScores)) + (lossExp / len(expScores))
-        #     loss.backward()
-        #     opt_d.step()
+            opt_d.zero_grad()
+            lossAgent = 0
+            meanScoreAgent = []
+            for agentScore in agentScores:
+                lossAgent += torch.nn.functional.binary_cross_entropy_with_logits(\
+                    agentScore, torch.ones_like(agentScore))
+                meanScoreAgent.append(agentScore.mean().item())
+            lossExp = 0
+            meanScoreExp = []
+            for expScore in expScores:
+                lossExp += torch.nn.functional.binary_cross_entropy_with_logits(\
+                    expScore, torch.zeros_like(expScore))
+                meanScoreExp.append(expScore.mean().item())
+            loss = (lossAgent / len(agentScores)) + (lossExp / len(expScores))
+            loss.backward()
+            opt_d.step()
             
-        #     print('d_sc: {0:.2f}, {1:.2f}'.format\
-        #           ((sum(meanScoreAgent) / len(meanScoreAgent)), (sum(meanScoreExp) / len(meanScoreExp))), end=' ')
-        #     scoreVHistory[iIter, 0] = (sum(meanScoreAgent) / len(meanScoreAgent))
-        #     scoreVHistory[iIter, 1] = (sum(meanScoreExp) / len(meanScoreExp))
+            print('d_sc: {0:.2f}, {1:.2f}'.format\
+                  ((sum(meanScoreAgent) / len(meanScoreAgent)), (sum(meanScoreExp) / len(meanScoreExp))), end=' ')
+            scoreVHistory[iIter, 0] = (sum(meanScoreAgent) / len(meanScoreAgent))
+            scoreVHistory[iIter, 1] = (sum(meanScoreExp) / len(meanScoreExp))
 
-        #     del expScores, agentScores
+            del expScores, agentScores
 
-        #     self.v.train()
-        #     vList = []
-        #     for obsData, retsData, actsData, advsData, gmsData in zip(obs, rets, acts, advs, gms):
-        #         old_params = get_flat_params(self.v).detach()
-        #         old_v = self.v(obsData).detach()
+            self.v.train()
+            vList = []
+            for obsData, retsData, actsData, advsData, gmsData in zip(obs, rets, acts, advs, gms):
+                old_params = get_flat_params(self.v).detach()
+                old_v = self.v(obsData).detach()
 
-        #         def constraint():
-        #             return ((old_v - self.v(obsData)) ** 2).mean()
+                def constraint():
+                    return ((old_v - self.v(obsData)) ** 2).mean()
 
-        #         grad_diff = get_flat_grads(constraint(), self.v)
+                grad_diff = get_flat_grads(constraint(), self.v)
 
-        #         def Hv(v):
-        #             hessian = get_flat_grads(torch.dot(grad_diff, v), self.v).detach()
-        #             return hessian
+                def Hv(v):
+                    hessian = get_flat_grads(torch.dot(grad_diff, v), self.v).detach()
+                    return hessian
 
-        #         g = get_flat_grads(
-        #             ((-1) * (self.v(obsData).squeeze() - retsData) ** 2).mean(), self.v).detach()
-        #         vList.append(((-1) * (self.v(obsData).squeeze() - retsData) ** 2).mean().item())
+                g = get_flat_grads(
+                    ((-1) * (self.v(obsData).squeeze() - retsData) ** 2).mean(), self.v).detach()
+                vList.append(((-1) * (self.v(obsData).squeeze() - retsData) ** 2).mean().item())
 
-        #         s = conjugate_gradient(Hv, g).detach()
+                s = conjugate_gradient(Hv, g).detach()
 
-        #         Hs = Hv(s).detach()
-        #         alpha = torch.sqrt(2 * eps / torch.dot(s, Hs))
-        #         # print('alpha:', alpha, 's:', s[:10])
-        #         new_params = old_params + alpha * s
+                Hs = Hv(s).detach()
+                alpha = torch.sqrt(2 * eps / torch.dot(s, Hs))
+                # print('alpha:', alpha, 's:', s[:10])
+                new_params = old_params + alpha * s
 
-        #         # print('v:', ((-1) * (self.v(obsData).squeeze() - retsData) ** 2).mean())
-        #         set_params(self.v, new_params)
+                # print('v:', ((-1) * (self.v(obsData).squeeze() - retsData) ** 2).mean())
+                set_params(self.v, new_params)
             
-        #         # print('v: {0:.1f}'.format(sum(vList)/len(vList)), end=' ')
-        #         scoreVHistory[iIter, 2] = sum(vList)/len(vList)
+                # print('v: {0:.1f}'.format(sum(vList)/len(vList)), end=' ')
+                scoreVHistory[iIter, 2] = sum(vList)/len(vList)
 
-        #         self.pi.train()
-        #         old_params = get_flat_params(self.pi).detach()
-        #         old_distb = self.pi(obsData)
-        #         # print(old_distb.mean.detach(), old_distb.covariance_matrix.sum(-1).detach(), end=' ')
-        #         # print('old:{0:.3f}'.format(old_distb.log_prob(actsData).detach().mean().item()), end=' ')
+                self.pi.train()
+                old_params = get_flat_params(self.pi).detach()
+                old_distb = self.pi(obsData)
+                # print(old_distb.mean.detach(), old_distb.covariance_matrix.sum(-1).detach(), end=' ')
+                # print('old:{0:.3f}'.format(old_distb.log_prob(actsData).detach().mean().item()), end=' ')
 
-        #         def L():
-        #             distb = self.pi(obsData)
-        #             # print('distb: {0:.3f}, {1:.3f}'.format(torch.mean(distb.mean).item(), torch.mean(distb.covariance_matrix).item()), end=' ')
-        #             # print('distb:', distb.mean, distb.covariance_matrix.sum(-1), end=' ')
-        #             return (advsData * torch.exp(distb.log_prob(actsData)
-        #                         - old_distb.log_prob(actsData).detach())).mean()
+                def L():
+                    distb = self.pi(obsData)
+                    # print('distb: {0:.3f}, {1:.3f}'.format(torch.mean(distb.mean).item(), torch.mean(distb.covariance_matrix).item()), end=' ')
+                    # print('distb:', distb.mean, distb.covariance_matrix.sum(-1), end=' ')
+                    return (advsData * torch.exp(distb.log_prob(actsData)
+                                - old_distb.log_prob(actsData).detach())).mean()
 
-        #         def kld():
-        #             distb = self.pi(obsData)
-        #             old_mean = old_distb.mean.detach()
-        #             old_cov = old_distb.covariance_matrix.sum(-1).detach()
-        #             mean = distb.mean
-        #             cov = distb.covariance_matrix.sum(-1)
-        #             return (0.5) * ((old_cov / cov).sum(-1)
-        #                     + (((old_mean - mean) ** 2) / cov).sum(-1)
-        #                     - self.action_dim
-        #                     + torch.log(cov).sum(-1)
-        #                     - torch.log(old_cov).sum(-1)).mean()
+                def kld():
+                    distb = self.pi(obsData)
+                    old_mean = old_distb.mean.detach()
+                    old_cov = old_distb.covariance_matrix.sum(-1).detach()
+                    mean = distb.mean
+                    cov = distb.covariance_matrix.sum(-1)
+                    return (0.5) * ((old_cov / cov).sum(-1)
+                            + (((old_mean - mean) ** 2) / cov).sum(-1)
+                            - self.action_dim
+                            + torch.log(cov).sum(-1)
+                            - torch.log(old_cov).sum(-1)).mean()
 
-        #         grad_kld_old_param = get_flat_grads(kld(), self.pi)
+                grad_kld_old_param = get_flat_grads(kld(), self.pi)
 
-        #         def Hv(v):
-        #             hessian = get_flat_grads(torch.dot(grad_kld_old_param, v), self.pi).detach()
-        #             return hessian + cg_damping * v
+                def Hv(v):
+                    hessian = get_flat_grads(torch.dot(grad_kld_old_param, v), self.pi).detach()
+                    return hessian + cg_damping * v
 
-        #         g = get_flat_grads(L(), self.pi).detach()
-        #         # if torch.isnan(g).sum() > 0:
-        #         #     print('nanCount g:', torch.isnan(g).sum().item(), 'L:', torch.isnan(L()).sum().item())
-        #         # print('before {0:.2f}'.format(L().detach().item()), end=' ')
-        #         s = conjugate_gradient(Hv, g).detach()
-        #         Hs = Hv(s).detach()
-        #         new_params = rescale_and_linesearch(g, s, Hs, max_kl, L, kld, old_params, self.pi)
-        #         # print('int:{0:.3f}'.format(self.pi(obsData).log_prob(actsData).detach().mean().item()), end=' ')
-        #         # print('new_params:', new_params.mean(), end=' ')
+                g = get_flat_grads(L(), self.pi).detach()
+                # if torch.isnan(g).sum() > 0:
+                #     print('nanCount g:', torch.isnan(g).sum().item(), 'L:', torch.isnan(L()).sum().item())
+                # print('before {0:.2f}'.format(L().detach().item()), end=' ')
+                s = conjugate_gradient(Hv, g).detach()
+                Hs = Hv(s).detach()
+                new_params = rescale_and_linesearch(g, s, Hs, max_kl, L, kld, old_params, self.pi)
+                # print('int:{0:.3f}'.format(self.pi(obsData).log_prob(actsData).detach().mean().item()), end=' ')
+                # print('new_params:', new_params.mean(), end=' ')
             
-        #         disc_causal_entropy = ((-1) * gmsData * self.pi(obsData).log_prob(actsData)).mean()
-        #         grad_disc_causal_entropy = get_flat_grads(disc_causal_entropy, self.pi)
-        #         # print('grad:{0:.6f}, disc:{1:.6f}'.format(grad_disc_causal_entropy.mean().item(), disc_causal_entropy.item()), end=' ')
-        #         new_params += lambda_ * grad_disc_causal_entropy
-        #         # print('disc_causal_entropy:', disc_causal_entropy.item())
-        #         set_params(self.pi, new_params)
-        #         # print('end:{0:.3f}'.format(self.pi(obsData).log_prob(actsData).detach().mean().item()))
+                disc_causal_entropy = ((-1) * gmsData * self.pi(obsData).log_prob(actsData)).mean()
+                grad_disc_causal_entropy = get_flat_grads(disc_causal_entropy, self.pi)
+                # print('grad:{0:.6f}, disc:{1:.6f}'.format(grad_disc_causal_entropy.mean().item(), disc_causal_entropy.item()), end=' ')
+                new_params += lambda_ * grad_disc_causal_entropy
+                # print('disc_causal_entropy:', disc_causal_entropy.item())
+                set_params(self.pi, new_params)
+                # print('end:{0:.3f}'.format(self.pi(obsData).log_prob(actsData).detach().mean().item()))
 
 
-        #     correct = [0. for _ in noiseAmpRatioList]
-        #     for trAgentData in trAgentLoader:
-        #         seqLength = trAgentData['obs'].shape[1] - self.padLen
-        #         obsData = torch.Tensor().to(self.device)
-        #         for inputIndex in range(self.inputLenTime):
-        #             obsData = torch.cat((obsData, trAgentData['obs']\
-        #                     [:, self.padLen - self.inputLenTime + inputIndex - self.delayLen + 1:\
-        #                     self.padLen - self.inputLenTime + inputIndex - self.delayLen + seqLength + 1, :]), dim=2)
-        #         # obsData = torch.cat((obsData, tsData['obs'][:, padLen:, :]), dim=2)
-        #         obsDataSq = torch.squeeze(obsData, 0)
-        #         actsDataSq = self.act(obsDataSq)
-        #         actsData = torch.unsqueeze(actsDataSq, 0)
+            lineBreakCount = 0
+            accAmpTrList = [0. for _ in attAmpRatioList]
+            for attAmpIndex, attAmpRatio in enumerate(attAmpRatioList):
+                accAmpTrAgent = getAcc(trAgentLoader,\
+                    HARTargetNet,\
+                    self.act,\
+                    1,\
+                    1,\
+                    remoteAtt=True,\
+                    attAmpRatio=attAmpRatio,\
+                    attType='GAIL',\
+                    inputLen=self.inputLen)
+                accAmpTrExp = getAcc(trExpLoader,\
+                    HARTargetNet,\
+                    self.act,\
+                    1,\
+                    1,\
+                    remoteAtt=True,\
+                    attAmpRatio=attAmpRatio,\
+                    attType='GAIL',\
+                    inputLen=self.inputLen)
+                accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
+                            (nDataTrAgent + nDataTrExp)
+                accAmpTrList[attAmpIndex] = accAmpTr
+                print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
+                lineBreakCount += 1
+                if lineBreakCount == 5 and lineBreakCount != len(attAmpRatioList):
+                    print('')
+                    lineBreakCount = -1
+            # if lineBreakCount != 0:
+            #     print('')
 
-        #         for noiseAmpIndex, noiseAmpRatio in enumerate(noiseAmpRatioList):
-        #             pred, label = getPredsGAIL(trAgentData['obs'][:, self.padLen:,:],\
-        #                                     actsData,\
-        #                                     trAgentData['label'],\
-        #                                     HARTargetNet,\
-        #                                     noiseAmpRatio)
-        #             correct[noiseAmpIndex] += (pred == label)
-        #             # print('[{0}, {1:.3f}]'.format(noiseAmpRatio, correct/nDataTrAg`ent), end=' ')
-        #     for trExpData in trExpLoader:
-        #         seqLength = trExpData['obs'].shape[1] - self.padLen
-        #         obsData = torch.Tensor().to(self.device)
-        #         for inputIndex in range(self.inputLenTime):
-        #             obsData = torch.cat((obsData, trExpData['obs']\
-        #                     [:, self.padLen - self.inputLenTime + inputIndex - self.delayLen + 1:\
-        #                     self.padLen - self.inputLenTime + inputIndex - self.delayLen + seqLength + 1, :]), dim=2)
-        #         # obsData = torch.cat((obsData, tsData['obs'][:, padLen:, :]), dim=2)
-        #         obsDataSq = torch.squeeze(obsData, 0)
-        #         actsDataSq = self.act(obsDataSq)
-        #         actsData = torch.unsqueeze(actsDataSq, 0)
+            logDir = './../model/GAIL/logs/'
+            with open(logDir + saveFileName + '_accHistory.npy', 'wb') as f:
+                np.save(f, accHistory)
+            with open(logDir + saveFileName + '_scoreVHistory.npy', 'wb') as f:
+                np.save(f, scoreVHistory)
 
-        #         for noiseAmpIndex, noiseAmpRatio in enumerate(noiseAmpRatioList):
-        #             pred, label = getPredsGAIL(trExpData['obs'][:, self.padLen:,:],\
-        #                                     actsData,\
-        #                                     trExpData['label'],\
-        #                                     HARTargetNet,\
-        #                                     noiseAmpRatio)
-        #             correct[noiseAmpIndex] += (pred == label)
-
-
-
-        #     print('[ampRatio, Acc.]:', end=' ')
-        #     lineBreakCount = 0
-        #     ampSaveCriteria = [0.2, 0.5, 0.1] # three criteria
-        #     for noiseAmpIndex, noiseAmpRatio in enumerate(noiseAmpRatioList):
-        #         print('[{0}, {1:.1f}]'.\
-        #                 format(noiseAmpRatio, 100*correct[noiseAmpIndex]/(nDataTrAgent+nDataTrExp)), end=' ')
-        #         accHistory[iIter, noiseAmpIndex] = correct[noiseAmpIndex]/(nDataTrAgent+nDataTrExp)
-
-        #         lineBreakCount += 1
-        #         if lineBreakCount == 8 and lineBreakCount != len(noiseAmpRatioList):
-        #             print('')
-        #             lineBreakCount = 0
-
-        #     with open('./savedModels/varGAIL/logs/' + saveFileName + '_accHistory.npy', 'wb') as f:
-        #         np.save(f, accHistory)
-        #     with open('./savedModels/varGAIL/logs/' + saveFileName + '_scoreVHistory.npy', 'wb') as f:
-        #         np.save(f, scoreVHistory)
-
-        #     compAmpRatio = np.where(np.array(noiseAmpRatioList) == ampSaveCriteria[0])[0][0]
-        #     if correct[compAmpRatio]/(nDataTrAgent+nDataTrExp) < bestAcc[0]:
-        #         bestAcc[0] = correct[compAmpRatio]/(nDataTrAgent+nDataTrExp)
-        #         compAmpRatio2nd = np.where(np.array(noiseAmpRatioList) == ampSaveCriteria[1])[0][0]
-        #         bestAcc[1] = correct[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
-        #         compAmpRatio3rd = np.where(np.array(noiseAmpRatioList) == ampSaveCriteria[2])[0][0]
-        #         bestAcc[2] = correct[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
+            ampSaveCriteria = [0.2, 0.5, 0.1] # three criteria
+            saveModelDir = './../model/GAIL/'
+            compAmpRatio = np.where(np.array(attAmpRatioList) == ampSaveCriteria[0])[0][0]
+            if accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp) < bestAcc[0]:
+                bestAcc[0] = accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp)
+                compAmpRatio2nd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[1])[0][0]
+                bestAcc[1] = accAmpTrList[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
+                compAmpRatio3rd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[2])[0][0]
+                bestAcc[2] = accAmpTrList[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
                 
-        #         torch.save(self.pi.state_dict(), './savedModels/varGAIL/' + saveFileName + '_pi.cpkt')
-        #         torch.save(self.v.state_dict(), './savedModels/varGAIL/' + saveFileName + '_v.cpkt')
-        #         torch.save(self.d.state_dict(), './savedModels/varGAIL/' + saveFileName + '_d.cpkt')
-        #         print('model saved!', end=' ')
-        #     elif correct[compAmpRatio]/(nDataTrAgent+nDataTrExp) == bestAcc[0]:
-        #         compAmpRatio2nd = np.where(np.array(noiseAmpRatioList) == ampSaveCriteria[1])[0][0]
-        #         if correct[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp) < bestAcc[1]:
-        #             bestAcc[1] = correct[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
-        #             compAmpRatio3rd = np.where(np.array(noiseAmpRatioList) == ampSaveCriteria[2])[0][0]
-        #             bestAcc[2] = correct[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
+                torch.save(self.pi.state_dict(), saveModelDir + saveFileName + '_pi.cpkt')
+                torch.save(self.v.state_dict(), saveModelDir + saveFileName + '_v.cpkt')
+                torch.save(self.d.state_dict(), saveModelDir + saveFileName + '_d.cpkt')
+                print('model saved!', end=' ')
+            elif accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp) == bestAcc[0]:
+                compAmpRatio2nd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[1])[0][0]
+                if accAmpTrList[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp) < bestAcc[1]:
+                    bestAcc[1] = accAmpTrList[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
+                    compAmpRatio3rd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[2])[0][0]
+                    bestAcc[2] = accAmpTrList[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
 
-        #             torch.save(self.pi.state_dict(), './savedModels/varGAIL/' + saveFileName + '_pi.cpkt')
-        #             torch.save(self.v.state_dict(), './savedModels/varGAIL/' + saveFileName + '_v.cpkt')
-        #             torch.save(self.d.state_dict(), './savedModels/varGAIL/' + saveFileName + '_d.cpkt')
-        #             print('model saved!', end=' ')
-        #         elif correct[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp) == bestAcc[1]:
-        #             bestAcc[1] = correct[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
-        #             compAmpRatio3rd = np.where(np.array(noiseAmpRatioList) == ampSaveCriteria[2])[0][0]
-        #             if correct[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp) < bestAcc[2]:
-        #                 bestAcc[2] = correct[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
+                    torch.save(self.pi.state_dict(), saveModelDir + saveFileName + '_pi.cpkt')
+                    torch.save(self.v.state_dict(), saveModelDir + saveFileName + '_v.cpkt')
+                    torch.save(self.d.state_dict(), saveModelDir + saveFileName + '_d.cpkt')
+                    print('model saved!', end=' ')
+                elif accAmpTrList[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp) == bestAcc[1]:
+                    bestAcc[1] = accAmpTrList[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
+                    compAmpRatio3rd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[2])[0][0]
+                    if accAmpTrList[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp) < bestAcc[2]:
+                        bestAcc[2] = accAmpTrList[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
 
-        #                 torch.save(self.pi.state_dict(), './savedModels/varGAIL/' + saveFileName + '_pi.cpkt')
-        #                 torch.save(self.v.state_dict(), './savedModels/varGAIL/' + saveFileName + '_v.cpkt')
-        #                 torch.save(self.d.state_dict(), './savedModels/varGAIL/' + saveFileName + '_d.cpkt')
-        #                 print('model saved!', end=' ')
+                        torch.save(self.pi.state_dict(), saveModelDir + saveFileName + '_pi.cpkt')
+                        torch.save(self.v.state_dict(), saveModelDir + saveFileName + '_v.cpkt')
+                        torch.save(self.d.state_dict(), saveModelDir + saveFileName + '_d.cpkt')
+                        print('model saved!', end=' ')
