@@ -3,7 +3,14 @@ import torch.nn as nn
 
 
 class VariableLSTMNet(nn.Module):
-    def __init__(self, nClasses, input_size, bidirectional, hidden_size, num_layers, device):
+    def __init__(self,\
+                nClasses,\
+                input_size,\
+                bidirectional,\
+                hidden_size,\
+                num_layers,\
+                device):
+        
         super(VariableLSTMNet, self).__init__()
         self.nClasses = nClasses #number of classes
         self.num_layers = num_layers #number of layers
@@ -18,7 +25,6 @@ class VariableLSTMNet(nn.Module):
                         batch_first=True,
                         bidirectional=bidirectional,\
                         device=self.device) #lstm
-        # self.fc_1 =  nn.Linear(hidden_size, 128) #fully connected 1
         if bidirectional:
             self.fc = nn.Linear(2*hidden_size, nClasses, device=self.device) #fully connected last layer
         else:
@@ -36,8 +42,6 @@ class VariableLSTMNet(nn.Module):
             
         # Propagate input through LSTM
         hi, (hn, _) = self.lstm(x, (h_0, c_0)) #lstm with input, hidden, and internal state
-        # print(hi.shape)
-        # print(hn[:, 0, :20])
         if self.bidirectional:
             hn = hn.view(-1, 2*self.hidden_size) #reshaping the data for Dense layer next
         else:
@@ -50,7 +54,14 @@ class VariableLSTMNet(nn.Module):
         return out
 
 class LSTMNet_BC(nn.Module):
-    def __init__(self, input_size, output_size, bidirectional, hidden_size, num_layers, seq_length, device):
+    def __init__(self,\
+                input_size,\
+                output_size,\
+                bidirectional,\
+                hidden_size,\
+                num_layers,\
+                seq_length,\
+                device):
         super(LSTMNet_BC, self).__init__()
         self.num_layers = num_layers #number of layers
         self.input_size = input_size #input size

@@ -283,7 +283,8 @@ def main():
                         dSamp,\
                         varLen=(not dataWin),\
                         seqLen=seqLen,\
-                        dataWin=dataWin)
+                        dataWin=dataWin,\
+                        inputLen=1)
 
         runningLoss = 0.0
         for tsData in tsLoader:

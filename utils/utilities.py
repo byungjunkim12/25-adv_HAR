@@ -130,6 +130,7 @@ def getAcc(loader,\
         attAmpRatio=0.0,\
         attType='random',\
         seqLen=1000,\
+        inputLen=0,\
         trLoader=None):
     
     # get accuracy from predictions
@@ -144,6 +145,7 @@ def getAcc(loader,\
                             attAmpRatio=attAmpRatio,\
                             attType=attType,\
                             seqLen=seqLen,\
+                            inputLen=inputLen,\
                             trLoader=trLoader)
 
     correct = 0.
@@ -166,8 +168,8 @@ def getPreds(loader,\
             attType='random',\
             slideLen=200,\
             seqLen=1000,\
-            trLoader=None,\
-            inputLen=5):
+            inputLen=0,\
+            trLoader=None):
     
     # get predictions from network
     # dSampRatio = int(dSampSurro/dSampTarget)
@@ -224,6 +226,14 @@ def getPreds(loader,\
         # if dSampRatio != 1:
         #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
         
+        if inputLen > 0 and (attType != 'BC' and attType != 'GAIL'):
+            batchInput = batchInput[:, inputLen:, :]
+            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
+            batchInput = (torch.div(batchInputFlatten,\
+                        LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
+                        torch.numel(batchInput) / batchInput.shape[-1])\
+                        .view(batchInput.shape)
+
         if attType == 'random':
             attSig = torch.randn(batchInput.shape, device=device)
 
@@ -244,16 +254,11 @@ def getPreds(loader,\
             # should be checked if it can handle batchSize > 1
 
         elif attType == 'BC':
-            # print(batchInput.shape, end=' ')
             batchInputBC = torch.stack([batchInput[0, i:i+inputLen, :]\
                         for i in range(batchInput.shape[1]-inputLen)], dim=0)
             attSig = modelSurro(batchInputBC).unsqueeze(0)
-            batchInput = batchInput[:, inputLen:, :]
-            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
-            batchInput = (torch.div(batchInputFlatten,\
-                        LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
-                        torch.numel(batchInput) / batchInput.shape[-1])\
-                        .view(batchInput.shape)
+        
+        # print(batchInput.shape, attSig.shape)
 
         if remoteAtt:
             attSig = getAdvMIMO(batchInput, attSig, device)
