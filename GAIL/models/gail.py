@@ -123,7 +123,7 @@ class varGAIL(Module):
 
             print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
             lineBreakCount += 1
-            if lineBreakCount == 5 and lineBreakCount != len(attAmpRatioList):
+            if lineBreakCount == 8 and lineBreakCount != len(attAmpRatioList):
                 print('')
                 lineBreakCount = -1
         if lineBreakCount != 0:
@@ -156,7 +156,7 @@ class varGAIL(Module):
 
             print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
             lineBreakCount += 1
-            if lineBreakCount == 5 and lineBreakCount != len(attAmpRatioList):
+            if lineBreakCount == 8 and lineBreakCount != len(attAmpRatioList):
                 print('')
                 lineBreakCount = -1
         if lineBreakCount != 0:
@@ -379,7 +379,7 @@ class varGAIL(Module):
                 accAmpTrList[attAmpIndex] = accAmpTr
                 print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
                 lineBreakCount += 1
-                if lineBreakCount == 5 and lineBreakCount != len(attAmpRatioList):
+                if lineBreakCount == 8 and lineBreakCount != len(attAmpRatioList):
                     print('')
                     lineBreakCount = -1
             # if lineBreakCount != 0:
