@@ -13,6 +13,7 @@ if torch.cuda.is_available():
     torch.set_default_tensor_type(torch.cuda.FloatTensor)
 else:
     from torch import FloatTensor
+
 sys.path.append('./../../')
 from utils.utilities import *
 from utils.utilitiesDL import *
@@ -163,11 +164,51 @@ class varGAIL(Module):
             print('')
 
         print("GAIL training starts!")
+        ampSaveCriteria = [0.2, 0.5, 0.1] # three criteria
+        lineBreakCount = 0
+        accAmpTrList = [0. for _ in attAmpRatioList]
+        for attAmpIndex, attAmpRatio in enumerate(attAmpRatioList):
+            accAmpTrAgent = getAcc(trAgentLoader,\
+                HARTargetNet,\
+                self.act,\
+                1,\
+                1,\
+                remoteAtt=True,\
+                attAmpRatio=attAmpRatio,\
+                attType='GAIL',\
+                inputLen=self.inputLen)
+            accAmpTrExp = getAcc(trExpLoader,\
+                HARTargetNet,\
+                self.act,\
+                1,\
+                1,\
+                remoteAtt=True,\
+                attAmpRatio=attAmpRatio,\
+                attType='GAIL',\
+                inputLen=self.inputLen)
+            accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
+                        (nDataTrAgent + nDataTrExp)
+            accAmpTrList[attAmpIndex] = accAmpTr
+            print('[{0}, {1:.1f}]'.format(attAmpRatio, 100*accAmpTr), end=' ')
+            lineBreakCount += 1
+            if lineBreakCount == 8 and lineBreakCount != len(attAmpRatioList):
+                print('')
+                lineBreakCount = -1
+
         bestAcc = [1.001, 1.001, 1.001]
+        compAmpRatio = np.where(np.array(attAmpRatioList) == ampSaveCriteria[0])[0][0]
+        if accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp) < bestAcc[0]:
+            bestAcc[0] = accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp)
+            compAmpRatio2nd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[1])[0][0]
+            bestAcc[1] = accAmpTrList[compAmpRatio2nd]/(nDataTrAgent+nDataTrExp)
+            compAmpRatio3rd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[2])[0][0]
+            bestAcc[2] = accAmpTrList[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
+
+
         accHistory = np.zeros((num_iters, len(attAmpRatioList)))
         scoreVHistory = np.zeros((num_iters, 3)) # 0:agentScore, 1:expScore, 2:v
         for iIter in range(num_iters):
-            if lineBreakCount != 0 and iIter!= 0:
+            if lineBreakCount != 0:
                 print('')
             print('It {}'.format(iIter), end=' ')
 
@@ -391,7 +432,6 @@ class varGAIL(Module):
             with open(logDir + saveFileName + '_scoreVHistory.npy', 'wb') as f:
                 np.save(f, scoreVHistory)
 
-            ampSaveCriteria = [0.2, 0.5, 0.1] # three criteria
             saveModelDir = './../model/GAIL/'
             compAmpRatio = np.where(np.array(attAmpRatioList) == ampSaveCriteria[0])[0][0]
             if accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp) < bestAcc[0]:

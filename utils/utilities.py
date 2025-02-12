@@ -268,11 +268,11 @@ def getPreds(loader,\
             
         elif attType == 'GAIL':
             # inputLen = batchInput.shape[1] - inputLen
-            obsData = torch.cat([batchInput[:, i:(i + batchInput.shape[1] - inputLen), :]\
-                        for i in range(inputLen)], dim=2)
-            obsDataSq = torch.squeeze(obsData)
+            obsData = torch.squeeze(torch.cat([batchInput[:, i:(i + batchInput.shape[1] - inputLen), :]\
+                        for i in range(inputLen)], dim=2))
+            # obsDataSq = torch.squeeze(obsData)
             # print(batchInput.shape, obsData.shape, obsDataSq.shape)
-            attSig = torch.unsqueeze(modelSurro(obsDataSq), 0)
+            attSig = torch.unsqueeze(modelSurro(obsData), 0)
             # print(batchInput.shape, attSig.shape)
             batchInput = batchInput[:, inputLen:, :]
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)

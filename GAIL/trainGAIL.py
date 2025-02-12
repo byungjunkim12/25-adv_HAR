@@ -97,7 +97,7 @@ def main():
         dataDict[activity] = defaultdict(list)
 
         xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
-        for dataInd, data in enumerate(xxLoadNP):
+        for data in xxLoadNP:
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
             if data.shape[0] < shortestLen:
