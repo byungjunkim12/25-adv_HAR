@@ -59,7 +59,7 @@ def main():
         if targetType == 'survey':
             modelWin = True
             seqLen = 500
-            slideLen = 200
+            slideLen = 100
         else:
             modelWin = False
 
@@ -179,8 +179,9 @@ def main():
 
         elif dataType == "TAR":
             if modelWin:
-                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
-                tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                minTrData = 328
+                trDataList = random.sample(range(minTrData), int(0.5*minTrData))
+                tsDataList = list(set(range(minTrData)) - set(trDataList))
             else:
                 if actIndex == 0:
                     surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
@@ -216,10 +217,6 @@ def main():
     LSTMLoss = torch.nn.CrossEntropyLoss()
     maxPatience = 40
     nEpoch = 1000
-    # if biDir:
-    #     LSTMName = "BiLSTM"
-    # else:
-    #     LSTMName = "LSTM"
 
     if surro:
         modelName = dataType + '_surro_' + targetType + "_dS_" + str(dSamp)

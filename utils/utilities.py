@@ -126,13 +126,13 @@ def getAcc(loader,\
         dSampTarget,\
         dSampSurro,\
         remoteAtt=True,\
-        modelWin=True,\
+        modelWin=False,\
         dataWin=False,\
-        attAmpRatio=0.0,\
+        attAmpRatio=1e-7,\
         attType='random',\
         seqLen=500,\
         inputLen=0,\
-        trLoader=None):
+        surroLoader=None):
     
     # get accuracy from predictions
     pred_l,label_l = getPreds(loader,\
@@ -147,7 +147,7 @@ def getAcc(loader,\
                             attType=attType,\
                             seqLen=seqLen,\
                             inputLen=inputLen,\
-                            trLoader=trLoader)
+                            surroLoader=surroLoader)
 
     correct = 0.
     for pred, label in zip(pred_l,label_l):
@@ -165,15 +165,15 @@ def getPreds(loader,\
             remoteAtt=True,\
             modelWin=False,\
             dataWin=False,\
-            attAmpRatio=1e-6,\
+            attAmpRatio=1e-7,\
             attType='random',\
-            slideLen=200,\
+            slideLen=100,\
             seqLen=500,\
             inputLen=0,\
-            trLoader=None):
+            surroLoader=None):
     
     # get predictions from network
-    # dSampRatio = int(dSampSurro/dSampTarget)
+    dSampRatio = int(dSampSurro/dSampTarget)
     device = modelTarget.device
     modelTarget.eval()
     pred_l  = []
@@ -189,7 +189,7 @@ def getPreds(loader,\
     if attType == 'univFGM':        
         labelList = list()
         lenList = list()
-        for batch in trLoader:
+        for batch in surroLoader:
             batchInput, batchLabel = batch
             for input, label in zip(batchInput, batchLabel):
                 labelList.append(label.item())
@@ -202,7 +202,7 @@ def getPreds(loader,\
             longestLenList.append(max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem]))
             avgAttSigList.append(torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device))
         
-        for batch in trLoader:
+        for batch in surroLoader:
             batchInput, batchLabel = batch
             batchLabel = batchLabel.to(device)
             attSigBatch = getFGM(batchInput, batchLabel, modelSurro)
@@ -219,7 +219,7 @@ def getPreds(loader,\
 
     tsLoader = loader
     for batch in tsLoader:
-        if modelWin:
+        if dataWin:
             batchInput = batch['input'].to(device)
             batchLabel = batch['label'].to(device)
         else:
@@ -228,20 +228,20 @@ def getPreds(loader,\
             elif len(batch) == 3:
                 batchInput, batchLabel, _ = batch
             batchLabel = batchLabel.to(device)
-        # if dSampRatio != 1:
-        #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
+
+        if modelWin and not dataWin:
+            batchInput_ = batchInput
+            batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
 
         if attType != 'BC' and attType != 'GAIL':
             batchInput = batchInput[:, inputLen:, :]
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
             batchInput = (torch.div(batchInputFlatten,\
                         LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
-                        torch.numel(batchInput) / batchInput.shape[-1])\
-                        .view(batchInput.shape)
+                        batchInput.shape[1]).view(batchInput.shape)
 
         if attType == 'random':
             attSig = torch.randn(batchInput.shape, device=device)
-
         elif attType == 'whiteFGM' or attType == 'blackFGM':
             if attType == 'whiteFGM':
                 attSig = getFGM(batchInput, batchLabel, modelTarget)
@@ -271,10 +271,8 @@ def getPreds(loader,\
                         .view(batchInput.shape)
             
         elif attType == 'GAIL':
-            # inputLen = batchInput.shape[1] - inputLen
             obsData = torch.squeeze(torch.cat([batchInput[:, i:(i + batchInput.shape[1] - inputLen), :]\
                         for i in range(inputLen)], dim=2))
-            # obsDataSq = torch.squeeze(obsData)
             # print(batchInput.shape, obsData.shape, obsDataSq.shape)
             attSig = torch.unsqueeze(modelSurro(obsData), 0)
             # print(batchInput.shape, attSig.shape)
@@ -284,8 +282,24 @@ def getPreds(loader,\
                         LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
                         torch.numel(batchInput) / batchInput.shape[-1])\
                         .view(batchInput.shape)
+        
+        if modelWin and not dataWin:
+            batchInput = torch.empty((0, seqLen, batchInput_.shape[-1])).to(device)
+            attSig_ = torch.from_numpy(signal.resample_poly(\
+                attSig.detach().cpu(), batchInput_.shape[1], attSig.shape[1], axis=1)).to(device)
+            attSig = torch.empty((0, seqLen, attSig_.shape[-1])).to(device)
 
-        # print(batchInput.shape, attSig.shape)
+            for i in range(inputLen, batchInput_.shape[1]-seqLen, slideLen):
+                batchInput = torch.cat((batchInput, batchInput_[:, i:i+seqLen, :]), 0)
+                attSig = torch.cat((attSig, attSig_[:, i:i+seqLen, :]), 0)
+            
+            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
+            batchInput = (torch.div(batchInputFlatten,\
+                        LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
+                        batchInput.shape[1]).view(batchInput.shape)
+            
+            batchLabel = batchLabel * torch.ones(batchInput.shape[0], device=device)
+            # print(batchInput.shape, attSig.shape)
 
         if remoteAtt:
             attSig = getAdvMIMO(batchInput, attSig, device)
@@ -298,9 +312,12 @@ def getPreds(loader,\
                 attSigNorm = attAmpRatio *\
                     LA.norm(LTF.view(batchInput.shape[0], -1)) *\
                     torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))
+            # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1)[:5])
+            # print(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5])
+            # print(LA.norm(attSigNorm.view(batchInput.shape[0], -1), dim=1)[:5])
             batchInput = torch.mul(batchInput, (LTF+attSigNorm))
 
-        else:
+        else: # only supports modelWin=False, dataWin=False
             inputFlatten = batchInput.view(batchInput.shape[0], -1)
             attSig = attSig.view(batchInput.shape[0], -1)
             attSigNorm = torch.mul(torch.div(attSig,\
@@ -310,43 +327,11 @@ def getPreds(loader,\
             batchInput = inputAttSigFlatten.view(batchInput.shape)
             # print(batchInput.shape, LA.norm(inputFlatten), LA.norm(attSigNorm))
         
-        # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1)))
+        # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1)))            
         outputs = modelTarget(batchInput)
         pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
         label_l.extend(batchLabel.cpu().tolist())
 
-    return pred_l, label_l
-
-
-
-def getPredsGAIL(obs, noises, labels, model, attAmpRatio=0.0, padLen=0):
-    # get predictions from network
-    device = model.device
-    model.eval()
-    pred_l   = []
-    label_l = [] 
-    
-    # start = time.time()
-    for ob, noise, label in zip(obs, noises, labels):
-        # print("ob", ob.shape, "noise", noise.shape)
-        obWoPad = ob[padLen:, :]
-        # print('obWoPad:', obWoPad.shape, 'noise:', noise.shape, attAmpRatio)
-        obFlatten = torch.flatten(obWoPad)
-        noiseAmp = LA.norm(obFlatten) * attAmpRatio
-        noiseFlatten = torch.flatten(noise)
-        noiseNormalized = torch.mul(torch.div(noiseFlatten,\
-                LA.norm(noiseFlatten)), noiseAmp)
-        noise = noiseNormalized.view(obWoPad.shape)
-
-        obWNoise = obWoPad + noise
-        obWNoise = obWoPad.to(device) + noise.to(device)
-        # print(obWoPad.shape, noise.shape,\
-        # LA.norm(obWoPad).item(), LA.norm(noiseFlatten).item())
-        outputs = model(obWNoise.unsqueeze(0))
-
-        pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
-        label_l.append(label.cpu())
-        
     return pred_l, label_l
 
 
