@@ -62,7 +62,7 @@ def main():
 
     print("Data:", dataType + ", Dataset path:", dataPath)
     HARNetSurroPath = './../model/selected/' + surroModelName + '.cpkt'
-    HARNetSurro = VariableLSTMNet(nClasses=len(activities),\
+    HARNetSurro = VarLSTMNet(nClasses=len(activities),\
                     input_size=nSubC*nRX,\
                     bidirectional=bidirSurro,\
                     hidden_size=200,\
@@ -74,7 +74,7 @@ def main():
     HARNetSurro.train()
 
     HARNetTargetPath = './../model/selected/' + targetModelName + '.cpkt'
-    HARNetTarget = VariableLSTMNet(nClasses=len(activities),\
+    HARNetTarget = VarLSTMNet(nClasses=len(activities),\
                     input_size=nSubC*nRX,\
                     bidirectional=bidirTarget,\
                     hidden_size=200,\

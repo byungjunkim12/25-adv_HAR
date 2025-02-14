@@ -126,11 +126,11 @@ def getAcc(loader,\
         dSampTarget,\
         dSampSurro,\
         remoteAtt=True,\
-        varLen=True,\
+        modelWin=True,\
         dataWin=False,\
         attAmpRatio=0.0,\
         attType='random',\
-        seqLen=1000,\
+        seqLen=500,\
         inputLen=0,\
         trLoader=None):
     
@@ -141,7 +141,7 @@ def getAcc(loader,\
                             dSampTarget,\
                             dSampSurro,\
                             remoteAtt=remoteAtt,\
-                            varLen=varLen,\
+                            modelWin=modelWin,\
                             dataWin=dataWin,\
                             attAmpRatio=attAmpRatio,\
                             attType=attType,\
@@ -163,12 +163,12 @@ def getPreds(loader,\
             dSampTarget,\
             dSampSurro,\
             remoteAtt=True,\
-            varLen=True,\
+            modelWin=False,\
             dataWin=False,\
             attAmpRatio=1e-6,\
             attType='random',\
             slideLen=200,\
-            seqLen=1000,\
+            seqLen=500,\
             inputLen=0,\
             trLoader=None):
     
@@ -219,14 +219,18 @@ def getPreds(loader,\
 
     tsLoader = loader
     for batch in tsLoader:
-        if len(batch) == 2:
-            batchInput, batchLabel = batch
-        elif len(batch) == 3:
-            batchInput, batchLabel, _ = batch
-        batchLabel = batchLabel.to(device)
+        if modelWin:
+            batchInput = batch['input'].to(device)
+            batchLabel = batch['label'].to(device)
+        else:
+            if len(batch) == 2:
+                batchInput, batchLabel = batch
+            elif len(batch) == 3:
+                batchInput, batchLabel, _ = batch
+            batchLabel = batchLabel.to(device)
         # if dSampRatio != 1:
         #     batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
-        
+
         if attType != 'BC' and attType != 'GAIL':
             batchInput = batchInput[:, inputLen:, :]
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
@@ -286,12 +290,14 @@ def getPreds(loader,\
         if remoteAtt:
             attSig = getAdvMIMO(batchInput, attSig, device)
             LTF = torch.ones(batchInput.shape, device=device)
-            attSigNorm = attAmpRatio *\
-                LA.norm(LTF.view(batchInput.shape[0], -1)) *\
-                    torch.div(attSig,\
-                    LA.norm(attSig.view(batchInput.shape[0], -1), dim=1).unsqueeze(1))
-            # print(batchInput.shape, attSigNorm.shape,\
-            #       LA.norm(attSigNorm), LA.norm(LTF))
+            if modelWin:
+                attSigNorm = attAmpRatio *\
+                    torch.mul(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1).unsqueeze(1).unsqueeze(2),\
+                    torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1), dim=1).unsqueeze(1).unsqueeze(2)))
+            else:
+                attSigNorm = attAmpRatio *\
+                    LA.norm(LTF.view(batchInput.shape[0], -1)) *\
+                    torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))
             batchInput = torch.mul(batchInput, (LTF+attSigNorm))
 
         else:

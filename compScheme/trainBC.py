@@ -69,7 +69,7 @@ def main():
     print("Data:", dataType + ", Dataset path:", dataPath)
     HARNetSurroPath = './../model/selected/' + surroModelName + '.cpkt'
     print("Surrogate model path: ", HARNetSurroPath)        
-    HARNetSurro = VariableLSTMNet(nClasses=len(activities),\
+    HARNetSurro = VarLSTMNet(nClasses=len(activities),\
                     input_size=nSubC*nRX,\
                     bidirectional=biDir,\
                     hidden_size=nHidden,\

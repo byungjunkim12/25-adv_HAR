@@ -37,10 +37,9 @@ def main():
     nHidden = inputJson["nHidden"]
     batchSize = inputJson["batchSize"]
     LR = inputJson["learningRate"]
-    dataWin = inputJson["dataWin"]
-    modelWin = inputJson["modelWin"]
-    targetType = inputJson["targetType"]
     surro = inputJson["surro"]
+    dataWin = inputJson["dataWin"]
+    targetType = inputJson["targetType"]
     fromInit = inputJson["fromInit"]
     
     inputJsonFile.close()
@@ -57,6 +56,13 @@ def main():
         nSubC = 30
         nRX = 3
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
+        if targetType == 'survey':
+            modelWin = True
+            seqLen = 500
+            slideLen = 200
+        else:
+            modelWin = False
+
 
     print('TrainLSTM, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
@@ -82,16 +88,26 @@ def main():
 
         xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
         for dataInd, data in enumerate(xxLoadNP):
+            dataSlide = []
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
             # print(data.shape)
-            dataDict[activity]['input'].append(data)
-            dataDict[activity]['label'] = actIdx*torch.ones((xxLoadNP.shape[0]), dtype=int, device=device)
+            if modelWin:
+                for i in range(padLen, data.shape[0]-seqLen, slideLen):
+                    dataSlide.append(data[i:i+seqLen])
+                dataDict[activity]['input'] = dataDict[activity]['input'] + dataSlide
+            else:
+                dataDict[activity]['input'].append(data)
+            dataDict[activity]['label'] = actIdx*\
+                torch.ones(len(dataDict[activity]['input']), dtype=int, device=device)
         # print(activity+":", dataDict[activity]['input'].shape)
-
+    if modelWin:
+        padLen = 0
+        
     # split data into train and test
     trData = list()
     tsData = list()
+    random.seed(1)
     print('# of tr, ts, and total data: ')
     for actIndex, activity in enumerate(activities):
         dataset = CSIDataset(dataDict[activity],\
@@ -162,16 +178,19 @@ def main():
                     trDataList = list(set(range(len(dataset))) - set(tsDataList))
 
         elif dataType == "TAR":
-            seqLen = 1000
-            if actIndex == 0:
-                surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
-                               44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
-                if surro:
-                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
-                else:
-                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
+            if modelWin:
+                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                tsDataList = list(set(range(len(dataset))) - set(trDataList))
+            else:
+                if actIndex == 0:
+                    surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
+                                44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
+                    if surro:
+                        trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                        tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                    else:
+                        tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                        trDataList = list(set(range(len(dataset))) - set(tsDataList))
 
         trData.append(torch.utils.data.Subset(dataset, trDataList))
         tsData.append(torch.utils.data.Subset(dataset, tsDataList))
@@ -180,9 +199,15 @@ def main():
     trDataset = torch.utils.data.ConcatDataset(trData) # concatenating dataset lists
     tsDataset = torch.utils.data.ConcatDataset(tsData)
 
-    if dataWin:
-        trLoader = DataLoader(trDataset, batch_size=batchSize, shuffle=True, generator=torch.Generator(device=device))
-        tsLoader = DataLoader(tsDataset, batch_size=batchSize, shuffle=True, generator=torch.Generator(device=device))
+    if modelWin:
+        trLoader = DataLoader(trDataset,\
+                            batch_size=batchSize,\
+                            shuffle=True,\
+                            generator=torch.Generator())
+        tsLoader = DataLoader(tsDataset,\
+                            batch_size=batchSize,\
+                            shuffle=True,\
+                            generator=torch.Generator())
     else:
         trLoader = DataLoader(trDataset, batch_size=batchSize, shuffle=True, collate_fn=collate_fn)
         tsLoader = DataLoader(tsDataset, batch_size=batchSize, shuffle=True, collate_fn=collate_fn)
@@ -191,25 +216,30 @@ def main():
     LSTMLoss = torch.nn.CrossEntropyLoss()
     maxPatience = 40
     nEpoch = 1000
-    if biDir:
-        LSTMName = "BiLSTM"
-    else:
-        LSTMName = "LSTM"
+    # if biDir:
+    #     LSTMName = "BiLSTM"
+    # else:
+    #     LSTMName = "LSTM"
 
     if surro:
-        modelName = dataType + '_surro_' + LSTMName + "_dS_" + str(dSamp)
+        modelName = dataType + '_surro_' + targetType + "_dS_" + str(dSamp)
     else:
-        if targetType == 'LSTM':
-            modelName = dataType + "_target_" + LSTMName + "_dS_" + str(dSamp)
-        else:
-            modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp)
+        modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp)
 
     if dataWin:
         modelName = modelName + '_win_Bi'
     HARNetSavePath = './../model/LSTM/' + modelName + ".cpkt"
 
     if modelWin:
-        if targetType == 'STC':
+        if targetType == 'survey':
+            HARNet = LSTMNet(nClasses=len(activities),\
+                input_size=nSubC*nRX,\
+                bidirectional=biDir,\
+                hidden_size=nHidden,\
+                num_layers=1,\
+                seq_length=seqLen,\
+                device=device)
+        elif targetType == 'STC':
             seqLen = 512
             HARNet = LSTMNet_STC(nClasses=len(activities),\
                             input_size=1,\
@@ -226,25 +256,14 @@ def main():
                             num_layers=1,\
                             seq_length=seqLen,\
                             device=device)
-
-        else:
-            HARNet = LSTMNet(nClasses=len(activities),\
-                            input_size=nSubC*nRX,\
-                            bidirectional=biDir,\
-                            hidden_size=nHidden,\
-                            num_layers=1,\
-                            seq_length=seqLen,\
-                            device=device)
     else:
-        HARNet = VariableLSTMNet(nClasses=len(activities),\
+        HARNet = VarLSTMNet(nClasses=len(activities),\
                         input_size=nSubC*nRX,\
                         bidirectional=biDir,\
                         hidden_size=nHidden,\
                         num_layers=1,\
                         device=device)
     HARNet.to(device)
-    # HARNet = LSTMNet(nClasses=len(activities), bidirectional=bidirectional, input_size=nSubC*nRX,\
-    #     hidden_size=nHidden, num_layers=nLayer, seq_length=winLen//2, device=device)
     if fromInit:
         HARNet.apply(init_weights)
     else:
@@ -261,13 +280,13 @@ def main():
         runningLoss = 0.0
         HARNet.train()      
         for trData in trLoader:
-            if dataWin:
+            if modelWin:
                 trInput = trData['input']
                 trLabel = trData['label'].to(device)
             else:
                 trInput, trLabel = trData
+                trInput = trInput[:, padLen:, :]
             opt.zero_grad()
-            trInput = trInput[:, padLen:, :]
             trOutput = HARNet(trInput)
             trLabel = trLabel.to(device)
             trloss = LSTMLoss(trOutput, trLabel)
@@ -281,20 +300,20 @@ def main():
                         HARNet,\
                         dSamp,\
                         dSamp,\
-                        varLen=(not dataWin),\
+                        modelWin=modelWin,\
                         seqLen=seqLen,\
                         dataWin=dataWin,\
-                        inputLen=1)
+                        inputLen=0)
 
         runningLoss = 0.0
         for tsData in tsLoader:
-            if dataWin:
+            if modelWin:
                 tsInput = tsData['input']
                 tsLabel = tsData['label']
             else:
                 tsInput, tsLabel = tsData
-            opt.zero_grad()
-            tsInput = tsInput[:, padLen:, :]            
+                tsInput = tsInput[:, padLen:, :]
+            opt.zero_grad()        
             tsOutput = HARNet(tsInput)
             tsLabel = tsLabel.to(device)
             tsloss = LSTMLoss(tsOutput, tsLabel)
@@ -306,7 +325,7 @@ def main():
                         HARNet,\
                         dSamp,\
                         dSamp,\
-                        varLen=(not dataWin),\
+                        modelWin=modelWin,\
                         seqLen=seqLen,\
                         dataWin=dataWin)
 
