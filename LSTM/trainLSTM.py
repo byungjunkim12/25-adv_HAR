@@ -60,6 +60,12 @@ def main():
             modelWin = True
             seqLen = 500
             slideLen = 100
+            minTrData = 328
+        elif targetType == 'att':
+            modelWin = True
+            seqLen = 500
+            slideLen = 100
+            minTrData = 328
         else:
             modelWin = False
 
@@ -68,7 +74,6 @@ def main():
     # load windowed data from csv file
     dataPath = dataPathBase + "HAR_" + dataType + "/"
     if dataType == 'JAR':
-        # dataPath = dataPath + "dSamp_" + str(dSamp) + "/"
         if dataWin:
             dataPath = dataPath + "win_dSamp_" + str(dSamp) + "_pad_" + str(padLen) + "/"
         else:
@@ -76,10 +81,7 @@ def main():
             # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
 
     elif dataType == "TAR":
-        if dataWin:
-            dataPath = dataPath + "win_pad_" + str(padLen) + "/"         
-        else:
-            dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
+        dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
             
     dataDict = {file:[] for file in activities}
     for actIdx, activity in enumerate(activities):
@@ -179,7 +181,6 @@ def main():
 
         elif dataType == "TAR":
             if modelWin:
-                minTrData = 328
                 trDataList = random.sample(range(minTrData), int(0.5*minTrData))
                 tsDataList = list(set(range(minTrData)) - set(trDataList))
             else:
@@ -215,7 +216,7 @@ def main():
     print("# of tr data:", len(trDataset), "# of ts data:", len(tsDataset))
 
     LSTMLoss = torch.nn.CrossEntropyLoss()
-    maxPatience = 40
+    maxPatience = 200
     nEpoch = 1000
 
     if surro:
@@ -223,8 +224,8 @@ def main():
     else:
         modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp)
 
-    if dataWin:
-        modelName = modelName + '_win_Bi'
+    # if dataWin:
+    #     modelName = modelName + '_win_Bi'
     HARNetSavePath = './../model/LSTM/' + modelName + ".cpkt"
 
     if modelWin:
@@ -339,7 +340,7 @@ def main():
         patience += 1
         if patience > maxPatience:
             if fastConvg:
-                LR = LR/10
+                LR = LR/5
                 opt = torch.optim.Adam(HARNet.parameters(), lr=LR)
                 HARNet.load_state_dict(torch.load(HARNetSavePath, weights_only=True))
                 patience = 0

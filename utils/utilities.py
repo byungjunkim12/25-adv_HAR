@@ -196,11 +196,13 @@ def getPreds(loader,\
                 lenList.append(input.size(0))
         
         classList = set(labelList)
-        longestLenList = list()
-        avgAttSigList = list()
+        longestLenList = [0] * (max(classList)+1)
+        avgAttSigList = [0] * (max(classList)+1)
         for classElem in classList:
-            longestLenList.append(max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem]))
-            avgAttSigList.append(torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device))
+            longestLenList[classElem] = max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem])
+            avgAttSigList[classElem] = torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device)
+            # longestLenList.append(max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem]))
+            # avgAttSigList.append(torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device))
         
         for batch in surroLoader:
             batchInput, batchLabel = batch
@@ -273,9 +275,8 @@ def getPreds(loader,\
         elif attType == 'GAIL':
             obsData = torch.squeeze(torch.cat([batchInput[:, i:(i + batchInput.shape[1] - inputLen), :]\
                         for i in range(inputLen)], dim=2))
-            # print(batchInput.shape, obsData.shape, obsDataSq.shape)
             attSig = torch.unsqueeze(modelSurro(obsData), 0)
-            # print(batchInput.shape, attSig.shape)
+            # print(batchInput.shape, obsData.shape, attSig.shape)
             batchInput = batchInput[:, inputLen:, :]
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
             batchInput = (torch.div(batchInputFlatten,\
@@ -293,6 +294,8 @@ def getPreds(loader,\
                 batchInput = torch.cat((batchInput, batchInput_[:, i:i+seqLen, :]), 0)
                 attSig = torch.cat((attSig, attSig_[:, i:i+seqLen, :]), 0)
             
+            if batchInput.shape[0] == 0:
+                continue
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
             batchInput = (torch.div(batchInputFlatten,\
                         LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
@@ -317,7 +320,7 @@ def getPreds(loader,\
             # print(LA.norm(attSigNorm.view(batchInput.shape[0], -1), dim=1)[:5])
             batchInput = torch.mul(batchInput, (LTF+attSigNorm))
 
-        else: # only supports modelWin=False, dataWin=False
+        else: # only supports modelWin=dataWin=False
             inputFlatten = batchInput.view(batchInput.shape[0], -1)
             attSig = attSig.view(batchInput.shape[0], -1)
             attSigNorm = torch.mul(torch.div(attSig,\
