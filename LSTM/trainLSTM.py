@@ -48,8 +48,10 @@ def main():
         fs = 320
         nSubC = 30
         nRX = 3
+        padLen = 0
         
         activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
+        modelWin = False
         
     elif dataType == "TAR":
         fs = 1000
@@ -73,15 +75,12 @@ def main():
     print('TrainLSTM, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
     dataPath = dataPathBase + "HAR_" + dataType + "/"
-    if dataType == 'JAR':
-        if dataWin:
-            dataPath = dataPath + "win_dSamp_" + str(dSamp) + "_pad_" + str(padLen) + "/"
-        else:
-            dataPath = dataPath + "dSamp_" + str(dSamp) + "noWin_dSamp_" + str(dSamp) + "_pad_" + str(padLen) + "/"
-            # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
-
-    elif dataType == "TAR":
+    if dataType == "TAR":
         dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
+    elif dataType == 'JAR':
+        dataPath = dataPath + "dS_" + str(dSamp) + "/" 
+        # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
+
             
     dataDict = {file:[] for file in activities}
     for actIdx, activity in enumerate(activities):
@@ -105,6 +104,8 @@ def main():
         # print(activity+":", dataDict[activity]['input'].shape)
     if modelWin:
         padLen = 0
+    else:
+        seqLen = 0
         
     # split data into train and test
     trData = list()
@@ -123,13 +124,12 @@ def main():
 
         if dataType == "JAR":
             padLen = 0
-            if dataWin:
+            if modelWin:
                 trDataList = random.sample(range(3600), 1800)
                 tsDataList = list(set(range(3600)) - set(trDataList))
 
-                trDataList = random.sample(range(100), 50)
-                tsDataList = list(set(range(100)) - set(trDataList))
-
+                # trDataList = random.sample(range(100), 50)
+                # tsDataList = list(set(range(100)) - set(trDataList))
             else:
                 if actIndex == 0:
                     # surroTrList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
@@ -171,13 +171,12 @@ def main():
                     565, 1154, 169, 1111, 608, 87, 126, 620, 831, 860, 386, 180, 159, 700, 436, 997,\
                     994, 53, 1027, 403, 356, 393, 527, 168, 766, 1074, 536, 783, 914, 928, 875, 85, 1065,\
                     1124, 455, 246, 391, 712, 406]
-
                 if surro:
-                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                    trDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
+                    tsDataList = list(set(range(min(len(dataset), 1200))) - set(trDataList))
                 else:
-                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
+                    tsDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
+                    trDataList = list(set(range(min(len(dataset), 1200))) - set(tsDataList))
 
         elif dataType == "TAR":
             if modelWin:
@@ -237,6 +236,15 @@ def main():
                 num_layers=1,\
                 seq_length=seqLen,\
                 device=device)
+        elif targetType == 'att':
+            HARNet = LSTMNet_att(nClasses=len(activities),\
+                            input_size=nSubC*nRX,\
+                            bidirectional=biDir,\
+                            hidden_size=nHidden,\
+                            num_layers=1,\
+                            seq_length=seqLen,\
+                            device=device)
+
         elif targetType == 'STC':
             seqLen = 512
             HARNet = LSTMNet_STC(nClasses=len(activities),\
@@ -246,14 +254,6 @@ def main():
                             num_layers=1,\
                             seq_length=seqLen,\
                             device=device)  
-        elif targetType == 'att':
-            HARNet = LSTMNet_att(nClasses=len(activities),\
-                            input_size=nSubC*nRX,\
-                            bidirectional=biDir,\
-                            hidden_size=nHidden,\
-                            num_layers=1,\
-                            seq_length=seqLen,\
-                            device=device)
     else:
         HARNet = VarLSTMNet(nClasses=len(activities),\
                         input_size=nSubC*nRX,\
