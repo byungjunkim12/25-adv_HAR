@@ -289,20 +289,22 @@ class varGAIL(Module):
                 expScores.append(self.d.get_logits(expObsDataSq, expActsDataSq))
             
             opt_d.zero_grad()
-            lossAgent = 0
+            lossTotal = torch.tensor(0.0, device=self.device)
             meanScoreAgent = []
             for agentScore in agentScores:
-                lossAgent += torch.nn.functional.binary_cross_entropy_with_logits(\
-                    agentScore, torch.ones_like(agentScore))
+                targetAgent = torch.ones_like(agentScore).to(self.device)
+                lossAgent = torch.nn.functional.binary_cross_entropy_with_logits(\
+                    agentScore, targetAgent)
+                lossTotal = lossTotal + (lossAgent / len(agentScores))
                 meanScoreAgent.append(agentScore.mean().item())
-            lossExp = 0
             meanScoreExp = []
             for expScore in expScores:
-                lossExp += torch.nn.functional.binary_cross_entropy_with_logits(\
-                    expScore, torch.zeros_like(expScore))
+                targetExp = torch.zeros_like(expScore).to(self.device)
+                lossExp = torch.nn.functional.binary_cross_entropy_with_logits(\
+                    expScore, targetExp)
+                lossTotal = lossTotal + (lossExp / len(expScores))
                 meanScoreExp.append(expScore.mean().item())
-            loss = (lossAgent / len(agentScores)) + (lossExp / len(expScores))
-            loss.backward()
+            lossTotal.backward()
             opt_d.step()
             
             print('d_sc: {0:.2f}, {1:.2f}'.format\
@@ -395,7 +397,7 @@ class varGAIL(Module):
 
 
             lineBreakCount = 0
-            accAmpTrList = [0. for _ in attAmpRatioList]
+            accAmpTrList = [0 for _ in attAmpRatioList]
             for attAmpIndex, attAmpRatio in enumerate(attAmpRatioList):
                 accAmpTrAgent = getAcc(trAgentLoader,\
                     HARTargetNet,\
@@ -426,13 +428,13 @@ class varGAIL(Module):
             # if lineBreakCount != 0:
             #     print('')
 
-            logDir = './../model/GAIL/logs/'
+            logDir = './model/GAIL/logs/'
             with open(logDir + saveFileName + '_accHistory.npy', 'wb') as f:
                 np.save(f, accHistory)
             with open(logDir + saveFileName + '_scoreVHistory.npy', 'wb') as f:
                 np.save(f, scoreVHistory)
 
-            saveModelDir = './../model/GAIL/'
+            saveModelDir = './model/GAIL/'
             compAmpRatio = np.where(np.array(attAmpRatioList) == ampSaveCriteria[0])[0][0]
             if accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp) < bestAcc[0]:
                 bestAcc[0] = accAmpTrList[compAmpRatio]/(nDataTrAgent+nDataTrExp)

@@ -25,6 +25,7 @@ def main():
 
     if cudaDeviceNumber >= 0:
         device = torch.device("cuda:" + str(cudaDeviceNumber))
+        torch.cuda.set_device(cudaDeviceNumber)
     else:
         device = torch.device("cpu")
 
