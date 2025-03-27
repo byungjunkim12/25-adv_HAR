@@ -132,6 +132,7 @@ def getAcc(loader,\
         attType='random',\
         seqLen=500,\
         inputLen=0,\
+        slideLen=100,\
         surroLoader=None):
     
     # get accuracy from predictions
@@ -147,6 +148,7 @@ def getAcc(loader,\
                             attType=attType,\
                             seqLen=seqLen,\
                             inputLen=inputLen,\
+                            slideLen=slideLen,\
                             surroLoader=surroLoader)
 
     correct = 0.
@@ -330,7 +332,7 @@ def getPreds(loader,\
             batchInput = inputAttSigFlatten.view(batchInput.shape)
             # print(batchInput.shape, LA.norm(inputFlatten), LA.norm(attSigNorm))
         
-        # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1)))            
+        # print(batchInput.shape, LA.norm(batchInput[0, :, :].view(batchInput[0, :, :].shape[0], -1)))            
         outputs = modelTarget(batchInput)
         pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
         label_l.extend(batchLabel.cpu().tolist())
