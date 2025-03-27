@@ -9,7 +9,7 @@ from torch.utils.data import DataLoader
 
 from collections import defaultdict
 
-sys.path.append('./../')
+# sys.path.append('./../')
 from utils.utilities import *
 from utils.utilitiesDL import *
 
@@ -27,7 +27,7 @@ def main():
     else:
         device = torch.device("cpu")
     
-    inputJsonFile = open("./../inputJson/LSTM/" + inputJsonFileName + ".json", "r")
+    inputJsonFile = open("./inputJson/LSTM/" + inputJsonFileName + ".json", "r")
     inputJson = json.load(inputJsonFile)
     dataPathBase = inputJson["dataPathBase"]
     dataType = inputJson["dataType"]
@@ -38,7 +38,6 @@ def main():
     batchSize = inputJson["batchSize"]
     LR = inputJson["learningRate"]
     surro = inputJson["surro"]
-    dataWin = inputJson["dataWin"]
     targetType = inputJson["targetType"]
     fromInit = inputJson["fromInit"]
     
@@ -51,7 +50,13 @@ def main():
         padLen = 0
         
         activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
-        modelWin = False
+        if targetType == 'STC' or targetType == 'STCnew':
+            modelWin = True
+            seqLen = 512
+            slideLen = 128
+            minData = 4350
+        else:
+            modelWin = False
         
     elif dataType == "TAR":
         fs = 1000
@@ -62,12 +67,12 @@ def main():
             modelWin = True
             seqLen = 500
             slideLen = 100
-            minTrData = 328
+            minData = 328
         elif targetType == 'att':
             modelWin = True
             seqLen = 500
             slideLen = 100
-            minTrData = 328
+            minData = 328
         else:
             modelWin = False
 
@@ -94,14 +99,16 @@ def main():
                 longestLen = data.shape[0]
             # print(data.shape)
             if modelWin:
+                dataWin = True
                 for i in range(padLen, data.shape[0]-seqLen, slideLen):
                     dataSlide.append(data[i:i+seqLen])
                 dataDict[activity]['input'] = dataDict[activity]['input'] + dataSlide
             else:
+                dataWin = False
                 dataDict[activity]['input'].append(data)
             dataDict[activity]['label'] = actIdx*\
                 torch.ones(len(dataDict[activity]['input']), dtype=int, device=device)
-        # print(activity+":", dataDict[activity]['input'].shape)
+        print(activity+":", len(dataDict[activity]['input']))
     if modelWin:
         padLen = 0
     else:
@@ -125,9 +132,8 @@ def main():
         if dataType == "JAR":
             padLen = 0
             if modelWin:
-                trDataList = random.sample(range(3600), 1800)
-                tsDataList = list(set(range(3600)) - set(trDataList))
-
+                trDataList = random.sample(range(minData), int(0.5*minData))
+                tsDataList = list(set(range(minData)) - set(trDataList))
                 # trDataList = random.sample(range(100), 50)
                 # tsDataList = list(set(range(100)) - set(trDataList))
             else:
@@ -180,8 +186,8 @@ def main():
 
         elif dataType == "TAR":
             if modelWin:
-                trDataList = random.sample(range(minTrData), int(0.5*minTrData))
-                tsDataList = list(set(range(minTrData)) - set(trDataList))
+                trDataList = random.sample(range(minData), int(0.5*minData))
+                tsDataList = list(set(range(minData)) - set(trDataList))
             else:
                 if actIndex == 0:
                     surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
@@ -215,7 +221,7 @@ def main():
     print("# of tr data:", len(trDataset), "# of ts data:", len(tsDataset))
 
     LSTMLoss = torch.nn.CrossEntropyLoss()
-    maxPatience = 200
+    maxPatience = 100
     nEpoch = 1000
 
     if surro:
@@ -225,7 +231,7 @@ def main():
 
     # if dataWin:
     #     modelName = modelName + '_win_Bi'
-    HARNetSavePath = './../model/LSTM/' + modelName + ".cpkt"
+    HARNetSavePath = './model/LSTM/' + modelName + ".cpkt"
 
     if modelWin:
         if targetType == 'survey':
@@ -244,7 +250,6 @@ def main():
                             num_layers=1,\
                             seq_length=seqLen,\
                             device=device)
-
         elif targetType == 'STC':
             seqLen = 512
             HARNet = LSTMNet_STC(nClasses=len(activities),\
@@ -253,7 +258,16 @@ def main():
                             hidden_size=nHidden,\
                             num_layers=1,\
                             seq_length=seqLen,\
-                            device=device)  
+                            device=device)
+        elif targetType == 'STCnew':
+            seqLen = 512
+            HARNet = LSTMNet_STCnew(nClasses=len(activities),\
+                            input_size=1,\
+                            bidirectional=biDir,\
+                            hidden_size=nHidden,\
+                            num_layers=1,\
+                            seq_length=seqLen,\
+                            device=device)
     else:
         HARNet = VarLSTMNet(nClasses=len(activities),\
                         input_size=nSubC*nRX,\

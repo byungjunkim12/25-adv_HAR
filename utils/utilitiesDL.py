@@ -216,3 +216,201 @@ class LSTMNet_att(nn.Module):
         # out = self.fc(out) #Final Output
         # out = self.softmax(out)
         return out
+    
+
+class LSTMNet_STC(nn.Module):
+    def __init__(self, nClasses, input_size, bidirectional, hidden_size, num_layers, seq_length, device):
+        super(LSTMNet_STC, self).__init__()
+        self.nClasses = nClasses #number of classes
+        self.num_layers = num_layers #number of layers
+        self.input_size = input_size #input size
+        self.bidirectional = bidirectional #flag indicating whether LSTM is bidirectional
+        self.hidden_size = hidden_size #hidden state
+        self.seq_length = seq_length #sequence length
+        self.device = device
+
+        self.conv2d_1 = nn.Conv2d(in_channels=1, out_channels=32, kernel_size=(2, 2), stride=2, padding=(0,0))
+        self.DSConv_1 = nn.Sequential(
+            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=(2, 2), stride=1, padding='same'),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(in_channels=64, out_channels=64, kernel_size=(2, 2), stride=2, padding=(0,1)),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True)
+        )
+        self.DSConv_2 = nn.Sequential(
+            nn.Conv2d(in_channels=64, out_channels=128, kernel_size=(2, 2), stride=1, padding='same'),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(in_channels=128, out_channels=128, kernel_size=(2, 2), stride=2, padding=(0,1)),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True)
+        )
+        self.DSConv_3 = nn.Sequential(
+            nn.Conv2d(in_channels=128, out_channels=512, kernel_size=(2, 2), stride=1, padding='same'),
+            nn.BatchNorm2d(512),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(in_channels=512, out_channels=512, kernel_size=(2, 2), stride=2, padding=(0,0)),
+            nn.BatchNorm2d(512),
+            nn.ReLU(inplace=True)
+        )
+
+        self.lstm = nn.LSTM(input_size=input_size, hidden_size=hidden_size,
+                          num_layers=num_layers, batch_first=True,
+                          bidirectional=bidirectional, device=self.device) #lstm
+        self.avgPool = (nn.AvgPool2d(kernel_size=(3, 3), stride=1, padding=(1,1)))
+        self.maxPool = (nn.MaxPool2d(kernel_size=(3, 3), stride=1, padding=(1,1)))
+        self.conv3d = nn.Conv3d(in_channels=2, out_channels=1, kernel_size=(1, 2, 2), stride=1, padding='same')
+        
+        if bidirectional:
+            self.tdfc = nn.Linear(2*hidden_size, 20, device=self.device) #fully connected last layer
+            self.fc = nn.Linear(20, nClasses, device=self.device) #fully connected last layer
+        else:
+            self.tdfc = nn.Linear(hidden_size, 20, device=self.device) #fully connected last layer
+            self.fc = nn.Linear(20, nClasses, device=self.device) #fully connected last layer
+        self.relu = nn.ReLU(inplace=True)
+        self.bn1 = nn.BatchNorm2d(32)
+        
+        self.softmax = nn.Softmax()
+        self.softmax_last = nn.Softmax(dim=1)
+    
+    def forward(self,x):
+        # print(x.shape, end=' ')
+        x = x.unsqueeze(1)
+        x = self.relu(self.bn1(self.conv2d_1(x)))
+        x = self.DSConv_1(x)
+
+        x_FAM = self.softmax(torch.squeeze(self.conv3d(torch.cat((\
+            torch.unsqueeze(self.avgPool(x), 1), torch.unsqueeze(self.maxPool(x), 1)), 1))))
+        x = torch.mul(x, x_FAM)
+        x = self.DSConv_2(x)
+
+        x_FAM = self.softmax(torch.squeeze(self.conv3d(torch.cat((\
+            torch.unsqueeze(self.avgPool(x), 1), torch.unsqueeze(self.maxPool(x), 1)), 1))))
+        x = torch.mul(x, x_FAM)
+        x = self.DSConv_3(x)
+
+        GAP_1 = nn.AvgPool2d(x.shape[2:])
+        x = torch.unsqueeze(torch.squeeze(GAP_1(x)), -1)
+        
+        if self.bidirectional:
+            h_0 = torch.zeros(2*self.num_layers, x.size(0), self.hidden_size).to(self.device) #hidden state
+            c_0 = torch.zeros(2*self.num_layers, x.size(0), self.hidden_size).to(self.device) #internal state
+        else:
+            h_0 = torch.zeros(self.num_layers, x.size(0), self.hidden_size).to(self.device)
+            c_0 = torch.zeros(self.num_layers, x.size(0), self.hidden_size).to(self.device)
+        hi, (hn, _) = self.lstm(x, (h_0, c_0)) #lstm with input, hidden, and internal state
+
+        out = self.tdfc(hi) #Final Output
+        # print(out.shape)
+        GAP_2 = nn.AvgPool1d(out.shape[1])
+        out = torch.squeeze(GAP_2(torch.permute(out, (0, 2, 1))))
+        out = self.fc(out)
+        out = self.softmax_last(out)
+
+        return out
+    
+
+
+class LSTMNet_STCnew(nn.Module):
+    def __init__(self, nClasses, input_size, bidirectional, hidden_size, num_layers, seq_length, device):
+        super(LSTMNet_STCnew, self).__init__()
+        self.nClasses = nClasses #number of classes
+        self.num_layers = num_layers #number of layers
+        self.input_size = input_size #input size
+        self.bidirectional = bidirectional #flag indicating whether LSTM is bidirectional
+        self.hidden_size = hidden_size #hidden state
+        self.seq_length = seq_length #sequence length
+        self.device = device
+
+        self.conv2d_1 = nn.Sequential(
+            nn.Conv2d(in_channels=1, out_channels=32, kernel_size=(2, 2), stride=2, padding=(0,0)),
+            nn.BatchNorm2d(32),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True)
+        )
+        self.DSConv_1 = nn.Sequential(
+            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=(2, 2), stride=1, padding='same'),
+            nn.BatchNorm2d(64),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True),
+            nn.Conv2d(in_channels=64, out_channels=64, kernel_size=(2, 2), stride=2, padding=(0,1)),
+            nn.BatchNorm2d(64),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True)
+        )
+        self.DSConv_2 = nn.Sequential(
+            nn.Conv2d(in_channels=64, out_channels=128, kernel_size=(2, 2), stride=1, padding='same'),
+            nn.BatchNorm2d(128),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True),
+            nn.Conv2d(in_channels=128, out_channels=128, kernel_size=(2, 2), stride=2, padding=(0,1)),
+            nn.BatchNorm2d(128),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True)
+        )
+        self.DSConv_3 = nn.Sequential(
+            nn.Conv2d(in_channels=128, out_channels=512, kernel_size=(2, 2), stride=1, padding='same'),
+            nn.BatchNorm2d(512),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True),
+            nn.Conv2d(in_channels=512, out_channels=512, kernel_size=(2, 2), stride=2, padding=(0,0)),
+            nn.BatchNorm2d(512),
+            nn.LeakyReLU(negative_slope=0.01, inplace=True)
+        )
+
+        self.lstm = nn.LSTM(input_size=input_size, 
+                            hidden_size=hidden_size,
+                            num_layers=num_layers, 
+                            batch_first=True,
+                            bidirectional=bidirectional, 
+                            dropout=0.2,  # Add dropout between LSTM layers
+                            device=self.device)
+
+        self.avgPool = (nn.AvgPool2d(kernel_size=(3, 3), stride=1, padding=(1,1)))
+        self.maxPool = (nn.MaxPool2d(kernel_size=(3, 3), stride=1, padding=(1,1)))
+        self.conv3d = nn.Conv3d(in_channels=2, out_channels=1, kernel_size=(1, 2, 2), stride=1, padding='same')
+        
+        if bidirectional:
+            self.tdfc = nn.Linear(2*hidden_size, 20, device=self.device) #fully connected last layer
+            self.fc = nn.Linear(20, nClasses, device=self.device) #fully connected last layer
+        else:
+            self.tdfc = nn.Linear(hidden_size, 20, device=self.device) #fully connected last layer
+            self.fc = nn.Linear(20, nClasses, device=self.device) #fully connected last layer
+        self.relu = nn.LeakyReLU(negative_slope=0.01, inplace=True)
+        self.bn1 = nn.BatchNorm2d(32)
+
+        self.dropout = nn.Dropout(p=0.3)
+        self.softmax = nn.Softmax()
+        self.softmax_last = nn.LogSoftmax(dim=1)
+    
+    def forward(self,x):
+        # print(x.shape, end=' ')
+        x = x.unsqueeze(1)
+        x = self.relu(self.bn1(self.conv2d_1(x)))
+        x = self.DSConv_1(x)
+
+        x_FAM = self.softmax(torch.squeeze(self.conv3d(torch.cat((\
+            torch.unsqueeze(self.avgPool(x), 1), torch.unsqueeze(self.maxPool(x), 1)), 1))))
+        x = torch.mul(x, x_FAM)
+        x = self.DSConv_2(x)
+
+        x_FAM = self.softmax(torch.squeeze(self.conv3d(torch.cat((\
+            torch.unsqueeze(self.avgPool(x), 1), torch.unsqueeze(self.maxPool(x), 1)), 1))))
+        x = torch.mul(x, x_FAM)
+        x = self.DSConv_3(x)
+
+        GAP_1 = nn.AvgPool2d(x.shape[2:])
+        x = torch.unsqueeze(torch.squeeze(GAP_1(x)), -1)
+        
+        if self.bidirectional:
+            h_0 = torch.zeros(2*self.num_layers, x.size(0), self.hidden_size).to(self.device) #hidden state
+            c_0 = torch.zeros(2*self.num_layers, x.size(0), self.hidden_size).to(self.device) #internal state
+        else:
+            h_0 = torch.zeros(self.num_layers, x.size(0), self.hidden_size).to(self.device)
+            c_0 = torch.zeros(self.num_layers, x.size(0), self.hidden_size).to(self.device)
+        hi, (hn, _) = self.lstm(x, (h_0, c_0)) #lstm with input, hidden, and internal state
+
+        out = self.tdfc(hi) #Final Output
+        # print(out.shape)
+        GAP_2 = nn.AvgPool1d(out.shape[1])
+        out = torch.squeeze(GAP_2(torch.permute(out, (0, 2, 1))))
+        out = self.dropout(out)
+        out = self.fc(out)
+        # out = self.softmax_last(out)
+
+        return out
