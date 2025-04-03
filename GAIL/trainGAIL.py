@@ -41,7 +41,7 @@ def main():
     dSamp = inputJson["dSamp"]
     trainActs = inputJson["trainActs"]
     fromInit = inputJson["fromInit"]
-    trianConfig = inputJson["trainConfig"]
+    trainConfig = inputJson["trainConfig"]
     inputJsonFile.close()
     
     dataType = targetModelName.split('_')[0]
@@ -120,8 +120,9 @@ def main():
                             .float().unsqueeze(0).to(device),\
                         torch.tensor(actIdx).unsqueeze(0).to(device),\
                         HARNetSurro))
-            FGM = attAmpRatio * FGM *\
-                LA.norm(torch.from_numpy(data[padLen:, :])) / LA.norm(FGM)
+            # FGM = attAmpRatio * FGM *\
+            #     LA.norm(torch.from_numpy(data[padLen:, :])) / LA.norm(FGM)
+            # print(data.shape, LA.norm(torch.from_numpy(data[padLen:, :])), LA.norm(FGM))
             dataDict[activity]['FGM'].append(FGM.cpu().numpy())
             
             dataDict[activity]['label'] =\
@@ -231,7 +232,7 @@ def main():
                 inputLen=inputLen,\
                 discrete=False,\
                 device=device,\
-                train_config=trianConfig)
+                train_config=trainConfig)
 
     saveGAILFileName = dataType + "_GAIL" +\
         surroModelName[len(dataType):] +\
@@ -239,9 +240,15 @@ def main():
     saveGAILdir = './model/GAIL/'
     print("Saved GAIL model name:", saveGAILFileName)
     if not fromInit:
-        model.pi.load_state_dict(torch.load(saveGAILdir + saveGAILFileName + '_pi.cpkt'))
-        model.v.load_state_dict(torch.load(saveGAILdir + saveGAILFileName + '_v.cpkt'))
-        model.d.load_state_dict(torch.load(saveGAILdir + saveGAILFileName + '_d.cpkt'))
+        model.pi.load_state_dict(torch.load(saveGAILdir + saveGAILFileName + '_pi.cpkt',\
+                                            weights_only=True,\
+                                            map_location=device))
+        model.v.load_state_dict(torch.load(saveGAILdir + saveGAILFileName + '_v.cpkt',\
+                                            weights_only=True,\
+                                            map_location=device))
+        model.d.load_state_dict(torch.load(saveGAILdir + saveGAILFileName + '_d.cpkt',\
+                                            weights_only=True,\
+                                            map_location=device))
         print('model loaded!')
 
     model.train(HARNetTarget, trExpLoader, trAgentLoader, tsLoader, saveGAILFileName)

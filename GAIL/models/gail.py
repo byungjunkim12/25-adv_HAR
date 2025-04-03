@@ -78,6 +78,7 @@ class varGAIL(Module):
         cg_damping = self.train_config["cg_damping"]
         opt_d_LR = self.train_config["opt_d_LR"]
         normalize_advantage = self.train_config["normalize_advantage"]
+        expFGM_amp_ratio = self.train_config["expFGM_amp_ratio"]
 
         opt_d = torch.optim.Adam(self.d.parameters(), lr=opt_d_LR)
 
@@ -204,7 +205,6 @@ class varGAIL(Module):
             compAmpRatio3rd = np.where(np.array(attAmpRatioList) == ampSaveCriteria[2])[0][0]
             bestAcc[2] = accAmpTrList[compAmpRatio3rd]/(nDataTrAgent+nDataTrExp)
 
-
         accHistory = np.zeros((num_iters, len(attAmpRatioList)))
         scoreVHistory = np.zeros((num_iters, 3)) # 0:agentScore, 1:expScore, 2:v
         for iIter in range(num_iters):
@@ -274,15 +274,17 @@ class varGAIL(Module):
             expActs = []
             expScores = []
             for trExpData in trExpLoader:
-                trExpObs, _, _ = trExpData
+                trExpObs, _, trExpFGM = trExpData
                 seqLength = trExpObs.shape[1] - self.padLen
-                expObsData = torch.Tensor().to(self.device)
+                expObsDataSq = torch.Tensor().to(self.device)
                 for inputIndex in range(self.inputLen):
-                    expObsData = torch.cat((expObsData, trExpObs\
+                    expObsDataSq = torch.cat((expObsDataSq, trExpObs\
                         [:, inputIndex:(inputIndex + seqLength), :]), dim=2)
-                # expObsData = torch.cat((expObsData, trExpData['obs'][:, padLen:, :]), dim=2)
-                expObsDataSq = torch.squeeze(expObsData, 0)
-                expActsDataSq = self.act(expObsDataSq)
+                expActsDataSq = expFGM_amp_ratio * trExpFGM * \
+                    LA.norm(trExpObs[:, self.padLen, :].view(trExpObs.shape[0], -1), dim=1) /\
+                    LA.norm(trExpFGM.view(trExpFGM.shape[0], -1), dim=1)
+                # print(LA.norm(trExpObs[:, self.padLen, :].view(trExpObs.shape[0], -1), dim=1), end=' ')
+                # print(LA.norm(expActsDataSq.view(expActsDataSq.shape[0], -1), dim=1))
 
                 expObs.append(expObsDataSq)
                 expActs.append(expActsDataSq)

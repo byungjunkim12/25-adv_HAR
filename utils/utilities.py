@@ -82,9 +82,9 @@ class CSIDataset(Dataset):
             return {'input': data, 'label': label}
         else:
             FGM = torch.tensor(self.FGM[idx], device=self.device).float()
-            if self.normalize:
-                FGM = FGM * torch.numel(FGM) /\
-                    (LA.norm(FGM) * self.nSubC * self.nRX)
+            # if self.normalize:
+            #     FGM = FGM * torch.numel(FGM) /\
+            #         (LA.norm(FGM) * self.nSubC * self.nRX)
             return {'input': data, 'label': label, 'FGM': FGM}
         # print(LA.norm(data))
 
@@ -235,7 +235,8 @@ def getPreds(loader,\
 
         if modelWin and not dataWin:
             batchInput_ = batchInput
-            batchInput = torch.from_numpy(signal.resample_poly(batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
+            batchInput = torch.from_numpy(signal.resample_poly(\
+                batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
 
         if attType != 'BC' and attType != 'GAIL':
             batchInput = batchInput[:, inputLen:, :]
@@ -286,34 +287,46 @@ def getPreds(loader,\
                         torch.numel(batchInput) / batchInput.shape[-1])\
                         .view(batchInput.shape)
         
-        if modelWin and not dataWin:
-            batchInput = torch.empty((0, seqLen, batchInput_.shape[-1])).to(device)
-            attSig_ = torch.from_numpy(signal.resample_poly(\
-                attSig.detach().cpu(), batchInput_.shape[1], attSig.shape[1], axis=1)).to(device)
-            attSig = torch.empty((0, seqLen, attSig_.shape[-1])).to(device)
-
-            for i in range(inputLen, batchInput_.shape[1]-seqLen, slideLen):
-                batchInput = torch.cat((batchInput, batchInput_[:, i:i+seqLen, :]), 0)
-                attSig = torch.cat((attSig, attSig_[:, i:i+seqLen, :]), 0)
-            
-            if batchInput.shape[0] == 0:
-                continue
-            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
-            batchInput = (torch.div(batchInputFlatten,\
-                        LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
-                        batchInput.shape[1]).view(batchInput.shape)
-            
-            batchLabel = batchLabel * torch.ones(batchInput.shape[0], device=device)
-            # print(batchInput.shape, attSig.shape)
-
         if remoteAtt:
             attSig = getAdvMIMO(batchInput, attSig, device)
-            LTF = torch.ones(batchInput.shape, device=device)
-            if modelWin:
+            if modelWin and dataWin:
+                LTF = torch.ones(batchInput.shape, device=device)
                 attSigNorm = attAmpRatio *\
-                    torch.mul(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1).unsqueeze(1).unsqueeze(2),\
-                    torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1), dim=1).unsqueeze(1).unsqueeze(2)))
+                    torch.mul(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)\
+                              .unsqueeze(1).unsqueeze(2),\
+                    torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1), dim=1)\
+                              .unsqueeze(1).unsqueeze(2)))
+            elif modelWin and not dataWin:
+                # batchInput = torch.empty((0, seqLen, batchInput_.shape[-1])).to(device)
+                LTF_ = torch.ones(batchInput_.shape, device=device)
+                attSig_ = torch.from_numpy(signal.resample_poly(\
+                    attSig.detach().cpu(), batchInput_.shape[1], attSig.shape[1], axis=1)).to(device)
+                attSigNorm_ = attAmpRatio *\
+                    LA.norm(LTF_.view(batchInput.shape[0], -1)) *\
+                    torch.div(attSig_, LA.norm(attSig_.view(batchInput.shape[0], -1)))
+
+                batchInput = torch.empty((0, seqLen, batchInput_.shape[-1])).to(device)
+                attSigNorm = torch.empty((0, seqLen, attSigNorm_.shape[-1])).to(device)
+                for i in range(inputLen, batchInput_.shape[1]-seqLen, slideLen):
+                    batchInput = torch.cat((batchInput, batchInput_[:, i:i+seqLen, :]), 0)
+                    attSigNorm = torch.cat((attSigNorm, attSigNorm_[:, i:i+seqLen, :]), 0)
+                LTF = torch.ones(batchInput.shape, device=device)
+                # print(batchInput.shape, LTF.shape, attSigNorm_.shape, attSigNorm.shape)
+                # print(LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1)[:5],\
+                #       LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5],\
+                #       LA.norm(attSigNorm_.view(batchInput.shape[0], -1), dim=1)[:5])
+
+                if batchInput.shape[0] == 0:
+                    continue
+                batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
+                batchInput = (torch.div(batchInputFlatten,\
+                            LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
+                            batchInput.shape[1]).view(batchInput.shape)
+
+                batchLabel = batchLabel * torch.ones(batchInput.shape[0], device=device)
+
             else:
+                LTF = torch.ones(batchInput.shape, device=device)
                 attSigNorm = attAmpRatio *\
                     LA.norm(LTF.view(batchInput.shape[0], -1)) *\
                     torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))

@@ -70,8 +70,8 @@ def main():
             minData = 328
         elif targetType == 'att':
             modelWin = True
-            seqLen = 500
-            slideLen = 100
+            seqLen = 1000
+            slideLen = 200
             minData = 328
         else:
             modelWin = False
@@ -134,8 +134,9 @@ def main():
             if modelWin:
                 trDataList = random.sample(range(minData), int(0.5*minData))
                 tsDataList = list(set(range(minData)) - set(trDataList))
-                # trDataList = random.sample(range(100), 50)
-                # tsDataList = list(set(range(100)) - set(trDataList))
+                
+                # trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                # tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
                 if actIndex == 0:
                     # surroTrList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
@@ -186,8 +187,11 @@ def main():
 
         elif dataType == "TAR":
             if modelWin:
-                trDataList = random.sample(range(minData), int(0.5*minData))
-                tsDataList = list(set(range(minData)) - set(trDataList))
+                # trDataList = random.sample(range(minData), int(0.5*minData))
+                # tsDataList = list(set(range(minData)) - set(trDataList))
+
+                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
                 if actIndex == 0:
                     surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
