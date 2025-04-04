@@ -119,6 +119,19 @@ def getAdvMIMO(batchInput, attSig, device):
 
     return attSig
 
+def getRealAdv(advSig, attAmpRatio, device):
+    advSig = advSig[0].to(device)
+    LTF = torch.ones((advSig.shape[1]), device=device)
+    realAdvSig = torch.empty((advSig.shape), device=device)
+
+    for i, advSigElem in enumerate(advSig):
+        if i == 0:
+            realAdvSig[i] = advSigElem *\
+                attAmpRatio / LA.norm(advSigElem).item() * LA.norm(LTF).item()
+        else:
+            realAdvSig[i] = advSigElem / LA.norm(advSig[:i+1, :]) * (i**0.5) *\
+                attAmpRatio / (LA.norm(LTF).item() / torch.numel(LTF))
+    return realAdvSig
 
 def getAcc(loader,\
         modelTarget,\
@@ -322,14 +335,17 @@ def getPreds(loader,\
                 batchInput = (torch.div(batchInputFlatten,\
                             LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
                             batchInput.shape[1]).view(batchInput.shape)
-
                 batchLabel = batchLabel * torch.ones(batchInput.shape[0], device=device)
 
             else:
                 LTF = torch.ones(batchInput.shape, device=device)
-                attSigNorm = attAmpRatio *\
-                    LA.norm(LTF.view(batchInput.shape[0], -1)) *\
-                    torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))
+                if attType == 'GAIL' or attType == 'BC':
+                    attSigNorm = getRealAdv(attSig, attAmpRatio, device).unsqueeze(0)
+                else:
+                    attSigNorm = attAmpRatio *\
+                        LA.norm(LTF.view(batchInput.shape[0], -1)) *\
+                        torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))
+                # print(batchInput.shape, attSig.shape, attSigNorm.shape)
             # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1)[:5])
             # print(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5])
             # print(LA.norm(attSigNorm.view(batchInput.shape[0], -1), dim=1)[:5])
