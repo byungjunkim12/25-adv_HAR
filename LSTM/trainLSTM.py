@@ -42,23 +42,8 @@ def main():
     fromInit = inputJson["fromInit"]
     
     inputJsonFile.close()
-
-    if dataType == 'JAR':
-        fs = 320
-        nSubC = 30
-        nRX = 3
-        padLen = 0
         
-        activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
-        if targetType == 'STC' or targetType == 'STCnew':
-            modelWin = True
-            seqLen = 512
-            slideLen = 128
-            minData = 4350
-        else:
-            modelWin = False
-        
-    elif dataType == "TAR":
+    if dataType == "TAR":
         fs = 1000
         nSubC = 30
         nRX = 3
@@ -76,6 +61,36 @@ def main():
         else:
             modelWin = False
 
+    elif dataType == 'JAR':
+        fs = 320
+        nSubC = 30
+        nRX = 3
+        padLen = 0
+        
+        activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
+        if targetType == 'STC' or targetType == 'STCnew':
+            modelWin = True
+            seqLen = 512
+            slideLen = 128
+            minData = 4350
+        else:
+            modelWin = False
+
+    elif dataType == 'SDAR':
+        fs = 100
+        nSubC = 52
+        nRX = 2
+        padLen = 0
+        
+        activities = ['run', 'sitstand', 'still', 'turn', 'walk']
+        # if targetType == 'STC' or targetType == 'STCnew':
+        #     modelWin = True
+        #     seqLen = 512
+        #     slideLen = 128
+        #     minData = 4350
+        # else:
+        modelWin = False
+
 
     print('TrainLSTM, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
@@ -83,7 +98,10 @@ def main():
     if dataType == "TAR":
         dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
     elif dataType == 'JAR':
+        dataPath = dataPath + "dS_" + str(dSamp) + "/"
+    elif dataType == 'SDAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/" 
+
         # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
 
             
@@ -203,6 +221,24 @@ def main():
                     else:
                         tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
                         trDataList = list(set(range(len(dataset))) - set(tsDataList))
+
+        elif dataType == "SDAR":
+            if modelWin:
+                # trDataList = random.sample(range(minData), int(0.5*minData))
+                # tsDataList = list(set(range(minData)) - set(trDataList))
+
+                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                tsDataList = list(set(range(len(dataset))) - set(trDataList))
+            else:
+                if actIndex == 0:
+                    surroTrList = [0, 1, 2, 5, 6, 7]
+                    if surro:
+                        trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                        tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                    else:
+                        tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                        trDataList = list(set(range(len(dataset))) - set(tsDataList))
+
 
         trData.append(torch.utils.data.Subset(dataset, trDataList))
         tsData.append(torch.utils.data.Subset(dataset, tsDataList))

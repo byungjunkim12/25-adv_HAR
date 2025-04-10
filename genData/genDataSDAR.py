@@ -64,7 +64,7 @@ def main():
             loadedCSV = load_csv_data(subPath[0], fileName).to_numpy()
             # loadedDataComplex = np.array([[complex(s.replace('i', 'j')) for s in row] for row in loadedCSV])
             TFfirstIndices = np.floor(np.array([complex(s.replace('i', 'j')).real\
-                           for s in load_csv_data(dataPath, fileName).columns.to_numpy()]) /\
+                           for s in load_csv_data(subPath[0], fileName).columns.to_numpy()]) /\
                            (TXsampRate / CSIsampRate))
 
             if fileIdx % 2 == 0:
