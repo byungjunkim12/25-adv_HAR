@@ -13,7 +13,7 @@ def main():
 
     args = parser.parse_args()
     inputJsonFileName = args.inputJson
-    inputJsonFile = open("./../inputJson/genData/" + inputJsonFileName + ".json", "r")
+    inputJsonFile = open("./inputJson/genData/" + inputJsonFileName + ".json", "r")
     inputJson = json.load(inputJsonFile)
 
     dataPathBase = inputJson["dataPathBase"]

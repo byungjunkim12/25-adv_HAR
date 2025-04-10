@@ -69,7 +69,7 @@ def main():
             "/dS_" + str(dSamp) + "_pad_" + str(padLen) + "/"
     elif dataType == 'JAR':
         dataPath = dataPathBase + "HAR_" + dataType +\
-            "/dS_" + str(dSamp) + "/"        
+            "/dS_" + str(dSamp) + "_LOS/"        
 
     print("Data:", dataType + ", Dataset path:", dataPath)
     HARNetSurroPath = './model/selected/' + surroModelName + '.cpkt'
@@ -92,12 +92,13 @@ def main():
                     num_layers=1,\
                     device=device)
     HARNetTarget.load_state_dict(torch.load(\
-        HARNetTargetPath, map_location=device, weights_only=True))
+        HARNetSurroPath, map_location=device, weights_only=True))
     HARNetTarget = HARNetTarget.to(device)
     HARNetTarget.train()
 
     print("Surrogate model path: ", HARNetSurroPath)        
-    print("Target model path: ", HARNetTargetPath)
+    print("Target model path: ", HARNetSurroPath)
+    # print("Target model path: ", HARNetTargetPath)
 
     attAmpRatio = 0.1
     dataDict = {file:[] for file in activities}
@@ -194,8 +195,12 @@ def main():
                 994, 53, 1027, 403, 356, 393, 527, 168, 766, 1074, 536, 783, 914, 928, 875, 85, 1065,\
                 1124, 455, 246, 391, 712, 406]
 
-            trDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
-            tsDataList = list(set(range(min(len(dataset), 1200))) - set(trDataList))
+            # trDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
+            # tsDataList = list(set(range(min(len(dataset), 1200))) - set(trDataList))
+
+            trDataList = list(set(range(min(len(dataset), 400))).intersection(set(surroTrList)))
+            tsDataList = list(set(range(min(len(dataset), 400))) - set(trDataList))
+
 
         trExpDataList = random.sample(trDataList, int(trExpDataRatio*len(trDataList)))
         trAgentDataList = list(set(trDataList) - set(trExpDataList))

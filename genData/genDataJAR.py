@@ -15,7 +15,7 @@ def main():
 
     args = parser.parse_args()
     inputJsonFileName = args.inputJson
-    inputJsonFile = open("./../inputJson/genData/" + inputJsonFileName + ".json", "r")
+    inputJsonFile = open("./inputJson/genData/" + inputJsonFileName + ".json", "r")
     inputJson = json.load(inputJsonFile)
     dataPathBase = inputJson["dataPathBase"]
     dataType = inputJson["dataType"]
@@ -33,7 +33,7 @@ def main():
     dataDict = {activity:[] for activity in activities}
     for activity in activities:
         dataDict[activity] = defaultdict(list)
-    saveDataPath = dataPathBase + "HAR_JAR/dS_" + str(dSamp) + "/"
+    saveDataPath = dataPathBase + "HAR_JAR/dS_" + str(dSamp) + "_NLOS/"
     # saveDataPath = dataPathBase + "HAR_" + str(dataType) + "/dS_" + str(dSamp) + "_env/"
 
     if not os.path.exists(saveDataPath):
@@ -41,7 +41,9 @@ def main():
 
     # print(saveDataPath)
     for subPath in os.walk(dataPath):
-        print('processing', subPath[0])
+        print('processing', subPath[0], subPath[0].split('/')[-1])
+        if subPath[0].split('/')[-1] != 'E3':
+            continue
         for fileName in subPath[2]:
             if fileName[-4:] != ".mat":
                 continue
@@ -80,7 +82,6 @@ def main():
                                                         (1, nSubC*nRX)), axis=0)
                 # dataCSI = np.append(dataCSI, np.reshape(np.squeeze(timeSamp[0][0][0][-1]),\
                 #                                         (1, nSubC*nRX)), axis=0)
-
 
             dataCSI_dSamp = dataCSI[::dSamp, :]
             if dataCSI_dSamp.shape[0] == 0:

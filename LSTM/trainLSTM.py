@@ -178,6 +178,7 @@ def main():
                     565, 1154, 169, 1111, 608, 87, 126, 620, 831, 860, 386, 180, 159, 700, 436, 997,\
                     994, 53, 1027, 403, 356, 393, 527, 168, 766, 1074, 536, 783, 914, 928, 875, 85, 1065,\
                     1124, 455, 246, 391, 712, 406]
+                    
                 if surro:
                     trDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
                     tsDataList = list(set(range(min(len(dataset), 1200))) - set(trDataList))
