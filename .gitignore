@@ -1,5 +1,8 @@
 inputJson/
 model/
+GAIL_weights/
+testbed/
+.vscode/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

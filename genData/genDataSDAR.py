@@ -74,17 +74,21 @@ def main():
             else:
                 loadedDataComplex1 = np.array([[complex(s.replace('i', 'j')) for s in row] for row in loadedCSV])
                 TFfirstIndices1 = TFfirstIndices
-                sampIndicesIntersect = np.intersect1d(TFfirstIndices0, TFfirstIndices1)
+                sampIndicesUnion = np.union1d(TFfirstIndices0, TFfirstIndices1)
 
                 dataCSI = np.empty((0, nSubC*nRX))
-                for sampIdx in np.unique(sampIndicesIntersect):
-                    mask1 = np.isin(TFfirstIndices0, sampIdx)
-                    mask2 = np.isin(TFfirstIndices1, sampIdx)
-                    dataCSI = np.append(dataCSI, np.expand_dims(np.concatenate((np.mean(np.absolute(loadedDataComplex0[:, mask1]), axis=1),\
-                                                            np.mean(np.absolute(loadedDataComplex1[:, mask2]), axis=1)), axis=0), axis=0), axis=0)
+                print(activity, fileName, loadedDataComplex0.shape, loadedDataComplex1.shape)
+                for sampIdx in np.unique(sampIndicesUnion):
+                    mask0 = np.isin(TFfirstIndices0, sampIdx)
+                    mask1 = np.isin(TFfirstIndices1, sampIdx)
+
+                    if any(mask0) and any(mask1):
+                        dataCSI = np.append(dataCSI, np.expand_dims(np.concatenate((np.mean(\
+                            np.absolute(loadedDataComplex0[:, mask0]), axis=1),\
+                            np.mean(np.absolute(loadedDataComplex1[:, mask1]), axis=1)), axis=0), axis=0), axis=0)
                     
                 dataCSI_dSamp = dataCSI[::dSamp, :]
-                if dataCSI_dSamp.shape[0] == 0:
+                if dataCSI_dSamp.shape[0] < (500 // dSamp):
                     print('skipping', fileName, dataCSI.shape[0])
                     continue
 

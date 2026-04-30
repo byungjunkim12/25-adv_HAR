@@ -46,6 +46,7 @@ def main():
     if dataType == "TAR":
         fs = 1000
         nSubC = 30
+        nTX = 1
         nRX = 3
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
         if targetType == 'survey':
@@ -64,6 +65,7 @@ def main():
     elif dataType == 'JAR':
         fs = 320
         nSubC = 30
+        nTX = 1
         nRX = 3
         padLen = 0
         
@@ -79,16 +81,21 @@ def main():
     elif dataType == 'SDAR':
         fs = 100
         nSubC = 52
+        nTX = 1
         nRX = 2
         padLen = 0
         
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
-        # if targetType == 'STC' or targetType == 'STCnew':
-        #     modelWin = True
-        #     seqLen = 512
-        #     slideLen = 128
-        #     minData = 4350
-        # else:
+        modelWin = False
+
+    elif dataType == 'RUAR':
+        fs = 100
+        nSubC = 26
+        nTX = 2
+        nRX = 2
+        padLen = 0
+        
+        activities = ['run', 'sitstand', 'still', 'turn', 'walk']
         modelWin = False
 
 
@@ -101,20 +108,26 @@ def main():
         dataPath = dataPath + "dS_" + str(dSamp) + "/"
     elif dataType == 'SDAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/" 
-
+    elif dataType == 'RUAR':
+        dataPath = dataPath + "dS_" + str(dSamp) + "/" 
         # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
 
-            
     dataDict = {file:[] for file in activities}
+    dataDict_att = {file:[] for file in activities}
     for actIdx, activity in enumerate(activities):
         longestLen = 0
+        shortestLen = 10000
         dataDict[activity] = defaultdict(list)
+        dataDict_att[activity] = defaultdict(list)
 
         xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
+        # print('shape', xxLoadNP.shape)
         for dataInd, data in enumerate(xxLoadNP):
             dataSlide = []
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
+            if data.shape[0] < shortestLen:
+                shortestLen = data.shape[0]
             # print(data.shape)
             if modelWin:
                 dataWin = True
@@ -123,10 +136,56 @@ def main():
                 dataDict[activity]['input'] = dataDict[activity]['input'] + dataSlide
             else:
                 dataWin = False
+                # print(data.shape)
                 dataDict[activity]['input'].append(data)
             dataDict[activity]['label'] = actIdx*\
                 torch.ones(len(dataDict[activity]['input']), dtype=int, device=device)
-        print(activity+":", len(dataDict[activity]['input']))
+
+
+        xxLoadNP_att = np.load(dataPath + "xx_" + activity + "_001.npy", allow_pickle=True)
+        for dataInd, data in enumerate(xxLoadNP_att):
+            dataSlide = []
+            if data.shape[0] > longestLen:
+                longestLen = data.shape[0]
+            if data.shape[0] < shortestLen:
+                shortestLen = data.shape[0]
+            # print(data.shape)
+            if modelWin:
+                dataWin = True
+                for i in range(padLen, data.shape[0]-seqLen, slideLen):
+                    dataSlide.append(data[i:i+seqLen])
+                dataDict_att[activity]['input'] = dataDict_att[activity]['input'] + dataSlide
+            else:
+                dataWin = False
+                # print(data.shape)
+                dataDict_att[activity]['input'].append(data)
+            # dataDict_att[activity]['label'] = actIdx*\
+            #     torch.ones(len(dataDict_att[activity]['input']), dtype=int, device=device)
+
+        xxLoadNP_att2 = np.load(dataPath + "xx_" + activity + "_20.npy", allow_pickle=True)
+        for dataInd, data in enumerate(xxLoadNP_att2):
+            dataSlide = []
+            if data.shape[0] > longestLen:
+                longestLen = data.shape[0]
+            if data.shape[0] < shortestLen:
+                shortestLen = data.shape[0]
+            # print(data.shape)
+            if modelWin:
+                dataWin = True
+                for i in range(padLen, data.shape[0]-seqLen, slideLen):
+                    dataSlide.append(data[i:i+seqLen])
+                dataDict_att[activity]['input'] = dataDict_att[activity]['input'] + dataSlide
+            else:
+                dataWin = False
+                # print(data.shape)
+                dataDict_att[activity]['input'].append(data)
+            dataDict_att[activity]['label'] = actIdx*\
+                torch.ones(len(dataDict_att[activity]['input']), dtype=int, device=device)
+
+
+        print(activity+":", len(dataDict[activity]['input']), \
+            'longest:', longestLen, 'shortest:', shortestLen)
+        
     if modelWin:
         padLen = 0
     else:
@@ -134,18 +193,32 @@ def main():
         
     # split data into train and test
     trData = list()
+    trData_clean = list()
     tsData = list()
     random.seed(1)
+    # augment = CSIStftAug()
+
     print('# of tr, ts, and total data: ')
     for actIndex, activity in enumerate(activities):
         dataset = CSIDataset(dataDict[activity],\
                             device,\
                             normalize=True,\
                             nSubC=nSubC,\
+                            nTX=nTX,\
                             nRX=nRX,\
                             padLen=padLen)
         nTrData = np.floor(len(dataset)*0.5).astype(int)
         nTsData = np.floor(len(dataset)).astype(int) - nTrData
+
+        dataset_att = CSIDataset(
+            dataDict_att[activity],
+            device,
+            normalize=True,
+            nSubC=nSubC,
+            nTX=nTX,
+            nRX=nRX,
+            padLen=padLen,
+        )
 
         if dataType == "JAR":
             padLen = 0
@@ -176,7 +249,7 @@ def main():
                     303, 516, 1071, 17, 333, 626, 892, 411, 921, 288, 1174, 160, 982, 878, 1128, 830,\
                     576, 801, 138, 347, 439, 218, 272, 977, 98, 857, 1147, 560, 352, 936, 903, 942,\
                     1050, 547, 496, 786, 1182, 240, 1078, 742, 41, 86, 136, 173, 1076, 1112, 946, 274,\
-                    1191, 340, 614, 518, 861, 261, 376, 346, 1118, 116, 298, 930, 990, 618, 988, 732, 500,\
+                    1191, 340, 614, 518, 861, 261, 376, 346, 1118, 116, 298, 930, 990, 618, 988,732, 500,\
                     949, 1159, 564, 788, 971, 1035, 40, 416, 74, 389, 1185, 807, 150, 1089, 128, 349, 117,\
                     629, 601, 800, 1140, 1166, 584, 563, 229, 579, 83, 273, 373, 302, 577, 934, 1012,\
                     1181, 283, 110, 1126, 46, 1144, 1026, 12, 628, 686, 14, 93, 423, 1001, 845, 1116,\
@@ -230,18 +303,59 @@ def main():
                 trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
                 tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
+                # if actIndex == 0:
+                surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
+                            44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
+                if surro:
+                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                else:
+                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
+
+        elif dataType == "RUAR":
+            if modelWin:
+                # trDataList = random.sample(range(minData), int(0.5*minData))
+                # tsDataList = list(set(range(minData)) - set(trDataList))
+
+                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
+                tsDataList = list(set(range(len(dataset))) - set(trDataList))
+            else:
+                surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
+                            44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
+                # surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
+                #             44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 69, 70]
+                surroTsList = list(set(range(len(dataset))) - set(surroTrList))
+
+                filteredList = []
                 if actIndex == 0:
-                    surroTrList = [0, 1, 2, 5, 6, 7]
-                    if surro:
-                        trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                        tsDataList = list(set(range(len(dataset))) - set(trDataList))
-                    else:
-                        tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                        trDataList = list(set(range(len(dataset))) - set(tsDataList))
+                    filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
+                    # filteredList = [1, 14, 22, 27, 29, 39, 43, 46, 49, 59, 60, 62] # dS=1
+                elif actIndex == 1:
+                    filteredList = [3, 15, 22, 24, 27, 29, 32, 43, 55, 59, 67, 68]
+                #     filteredList = [0, 3, 14, 15, 22, 24, 27, 29, 41, 42, 55, 68] # dS=1
+                elif actIndex == 2:
+                    filteredList = [0, 1, 4, 10, 15, 24, 29, 43, 59, 61, 67, 68]
+                #     filteredList = [0, 1, 4, 10, 13, 15, 24, 43, 59, 61, 67, 68] # dS=1
+                elif actIndex == 3:
+                    filteredList = [3, 10, 21, 22, 39, 43, 46, 53, 60, 62, 63, 68]
+                #     filteredList = [3, 10, 14, 22, 39, 43, 46, 53, 59, 60, 62, 68]
+                elif actIndex == 4:
+                    filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
+                #     filteredList = [10, 14, 22, 27, 29, 32, 39, 42, 43, 59, 68, 71]
+
+                if surro:
+                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    tsDataList = list(set(surroTsList) - set(filteredList))
+                    # tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                else:
+                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                    trDataList = list(set(surroTsList) - set(filteredList))
 
 
-        trData.append(torch.utils.data.Subset(dataset, trDataList))
+        trData_clean = torch.utils.data.Subset(dataset, trDataList)
         tsData.append(torch.utils.data.Subset(dataset, tsDataList))
+        trData.append(torch.utils.data.ConcatDataset([trData_clean, dataset_att]))
         print(activity, len(trDataList), len(tsDataList), len(dataset))
 
     trDataset = torch.utils.data.ConcatDataset(trData) # concatenating dataset lists
@@ -261,8 +375,8 @@ def main():
         tsLoader = DataLoader(tsDataset, batch_size=batchSize, shuffle=True, collate_fn=collate_fn)
     print("# of tr data:", len(trDataset), "# of ts data:", len(tsDataset))
 
-    LSTMLoss = torch.nn.CrossEntropyLoss()
-    maxPatience = 100
+    LSTMLoss = torch.nn.CrossEntropyLoss(label_smoothing=0.1)
+    maxPatience = 200
     nEpoch = 1000
 
     if surro:
@@ -277,7 +391,7 @@ def main():
     if modelWin:
         if targetType == 'survey':
             HARNet = LSTMNet(nClasses=len(activities),\
-                input_size=nSubC*nRX,\
+                input_size=nTX*nRX*nSubC,\
                 bidirectional=biDir,\
                 hidden_size=nHidden,\
                 num_layers=1,\
@@ -311,7 +425,7 @@ def main():
                             device=device)
     else:
         HARNet = VarLSTMNet(nClasses=len(activities),\
-                        input_size=nSubC*nRX,\
+                        input_size=nTX*nRX*nSubC,\
                         bidirectional=biDir,\
                         hidden_size=nHidden,\
                         num_layers=1,\
@@ -327,26 +441,78 @@ def main():
     patience = 0
     fastConvg = True
 
+    def make_fgm_examples(model, x, y, loss_fn, epsilon):
+        """
+        x: (batch, T, feat)
+        y: (batch,)
+        epsilon: perturbation size
+        """
+        x_adv = x.detach().clone().requires_grad_(True)
+
+        model.zero_grad()
+        out = model(x_adv)
+        loss = loss_fn(out, y)
+        loss.backward()
+
+        grad = x_adv.grad.detach()
+        grad_flat = grad.view(grad.size(0), -1)
+        grad_norm = torch.norm(grad_flat, p=2, dim=1).view(-1, 1, 1).to(device) + 1e-8
+
+        perturb = epsilon * grad / grad_norm
+
+        x_fgm = (x + perturb).detach()
+        return x_fgm
+
     torch.set_num_threads(1)
     print('save model path:', HARNetSavePath)
     for epoch in range(nEpoch):
         runningLoss = 0.0
-        HARNet.train()      
+        HARNet.train()
         for trData in trLoader:
             if modelWin:
                 trInput = trData['input']
-                trLabel = trData['label'].to(device)
+                trLabel = trData['label']
             else:
                 trInput, trLabel = trData
                 trInput = trInput[:, padLen:, :]
-            opt.zero_grad()
-            trOutput = HARNet(trInput)
+            # trInput = augment(trInput)
+
+            trInput = trInput.to(device)
             trLabel = trLabel.to(device)
-            trloss = LSTMLoss(trOutput, trLabel)
-            trloss.backward()
-            opt.step()
-            runningLoss += trloss.item()
-            
+
+            if 'adv' not in targetType:
+                opt.zero_grad()
+                trOutput = HARNet(trInput)
+                trloss = LSTMLoss(trOutput, trLabel)
+                trloss.backward()
+                opt.step()
+                runningLoss += trloss.item()
+
+            # --------------------------
+            # (B) BiLSTM_adv: use FGM adversarial training
+            # --------------------------
+            else:
+                x_fgm = make_fgm_examples(
+                    HARNet,
+                    trInput,
+                    trLabel,
+                    LSTMLoss,
+                    0.1
+                )
+                opt.zero_grad()
+                out_clean = HARNet(trInput)
+                out_adv   = HARNet(x_fgm)
+
+                loss_clean = LSTMLoss(out_clean, trLabel)
+                loss_adv   = LSTMLoss(out_adv, trLabel)
+
+                trloss = 0.5 * loss_clean + 0.5 * loss_adv
+
+                trloss.backward()
+                opt.step()
+                runningLoss += trloss.item()            
+
+
         avgTrLoss = runningLoss / len(trLoader)
         accTrain = getAcc(trLoader,\
                         HARNet,\
@@ -357,7 +523,7 @@ def main():
                         seqLen=seqLen,\
                         dataWin=dataWin,\
                         inputLen=0)
-
+        
         runningLoss = 0.0
         for tsData in tsLoader:
             if modelWin:

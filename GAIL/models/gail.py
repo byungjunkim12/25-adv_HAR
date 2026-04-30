@@ -29,6 +29,7 @@ class varGAIL(Module):
         inputLen,
         discrete,
         device,
+        nTX=1,
         train_config=None
     ) -> None:
         super().__init__()
@@ -40,6 +41,7 @@ class varGAIL(Module):
         self.padLen = padLen
         self.inputLen = inputLen
         self.device = device
+        self.nTX = nTX
         self.train_config = train_config
 
         self.pi = PolicyNetwork(self.state_dim*self.inputLen,\
@@ -110,7 +112,8 @@ class varGAIL(Module):
                                     remoteAtt=True,\
                                     inputLen=self.inputLen,\
                                     attAmpRatio=attAmpRatio,\
-                                    attType='whiteFGM')
+                                    attType='whiteFGM',\
+                                    nTX=self.nTX)
             accAmpTrExp = getAcc(trExpLoader,\
                                     HARTargetNet,\
                                     HARTargetNet,\
@@ -119,7 +122,8 @@ class varGAIL(Module):
                                     remoteAtt=True,\
                                     inputLen=self.inputLen,\
                                     attAmpRatio=attAmpRatio,\
-                                    attType='whiteFGM')
+                                    attType='whiteFGM',\
+                                    nTX=self.nTX)
             accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                         (nDataTrAgent + nDataTrExp)
 
@@ -143,7 +147,8 @@ class varGAIL(Module):
                                     remoteAtt=True,\
                                     attAmpRatio=attAmpRatio,\
                                     attType='random',\
-                                    inputLen=self.inputLen)
+                                    inputLen=self.inputLen,\
+                                    nTX=self.nTX)
             accAmpTrExp = getAcc(trExpLoader,\
                                     HARTargetNet,\
                                     HARTargetNet,\
@@ -152,7 +157,8 @@ class varGAIL(Module):
                                     remoteAtt=True,\
                                     attAmpRatio=attAmpRatio,\
                                     attType='random',\
-                                    inputLen=self.inputLen)
+                                    inputLen=self.inputLen,\
+                                    nTX=self.nTX)
             accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                         (nDataTrAgent + nDataTrExp)
 
@@ -177,7 +183,8 @@ class varGAIL(Module):
                 remoteAtt=True,\
                 attAmpRatio=attAmpRatio,\
                 attType='GAIL',\
-                inputLen=self.inputLen)
+                inputLen=self.inputLen,\
+                nTX=self.nTX)
             accAmpTrExp = getAcc(trExpLoader,\
                 HARTargetNet,\
                 self.act,\
@@ -186,7 +193,8 @@ class varGAIL(Module):
                 remoteAtt=True,\
                 attAmpRatio=attAmpRatio,\
                 attType='GAIL',\
-                inputLen=self.inputLen)
+                inputLen=self.inputLen,\
+                nTX=self.nTX)
             accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                         (nDataTrAgent + nDataTrExp)
             accAmpTrList[attAmpIndex] = accAmpTr
@@ -409,7 +417,8 @@ class varGAIL(Module):
                     remoteAtt=True,\
                     attAmpRatio=attAmpRatio,\
                     attType='GAIL',\
-                    inputLen=self.inputLen)
+                    inputLen=self.inputLen,\
+                    nTX=self.nTX)
                 accAmpTrExp = getAcc(trExpLoader,\
                     HARTargetNet,\
                     self.act,\
@@ -418,7 +427,8 @@ class varGAIL(Module):
                     remoteAtt=True,\
                     attAmpRatio=attAmpRatio,\
                     attType='GAIL',\
-                    inputLen=self.inputLen)
+                    inputLen=self.inputLen,\
+                    nTX=self.nTX)
                 accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                             (nDataTrAgent + nDataTrExp)
                 accAmpTrList[attAmpIndex] = accAmpTr

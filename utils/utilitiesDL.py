@@ -414,3 +414,63 @@ class LSTMNet_STCnew(nn.Module):
         # out = self.softmax_last(out)
 
         return out
+
+
+
+class ImgFiCNN(nn.Module):
+    """
+    Input:  (B, 4, 6, 49, 26)  -> reshaped to (B, 104, 6, 49)
+    Output: logits (B, num_classes)
+    """
+    def __init__(self, num_classes: int, device, in_pairs: int = 4, n_subc: int = 26,
+                 use_groupnorm: bool = True, dropout_p: float = 0.6):
+        super().__init__()
+        in_ch = in_pairs * n_subc  # 4*26 = 104
+
+        self.stem = nn.Sequential(
+            nn.Conv2d(in_ch, 32, kernel_size=1, bias=False),
+            (nn.GroupNorm(8, 32) if use_groupnorm else nn.BatchNorm2d(32)),
+            nn.ReLU(inplace=True)
+        )
+
+        self.block1 = nn.Sequential(
+            nn.Conv2d(32, 64, kernel_size=3, padding=1, bias=False),
+            (nn.GroupNorm(8, 64) if use_groupnorm else nn.BatchNorm2d(64)),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=(2, 2), stride=(2, 2))
+        )
+
+        self.block2 = nn.Sequential(
+            nn.Conv2d(64, 128, kernel_size=3, padding=1, bias=False),
+            (nn.GroupNorm(8, 128) if use_groupnorm else nn.BatchNorm2d(128)),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=(1, 2), stride=(1, 2))
+        )
+
+        self.block3 = nn.Sequential(
+            nn.Conv2d(128, 256, kernel_size=3, padding=1, bias=False),
+            (nn.GroupNorm(8, 256) if use_groupnorm else nn.BatchNorm2d(256)),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=(1, 2), stride=(1, 2))
+        )
+
+        # ---- Head
+        self.gap = nn.AdaptiveAvgPool2d((1, 1))
+        self.dropout = nn.Dropout(p=dropout_p)
+        self.fc = nn.Linear(256, num_classes)
+        self.device = device
+
+    def forward(self, x):
+        # x: (B, 4, 6, 49, 26) -> (B, 104, 6, 49)
+        B, nPairs, nFreq, nFrames, nSC = x.shape
+        x = x.view(x.shape[0], nPairs * nSC, nFreq, nFrames)
+
+        x = self.stem(x)     # (B, 32, 6, 49)
+        x = self.block1(x)   # (B, 64, 3, 24)
+        x = self.block2(x)   # (B, 128, 3, 12)
+        x = self.block3(x)   # (B, 256, 3, 6)
+
+        x = self.gap(x)      # (B, 256, 1, 1)
+        x = torch.flatten(x, 1)
+        x = self.dropout(x)
+        return self.fc(x)

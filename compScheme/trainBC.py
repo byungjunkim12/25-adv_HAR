@@ -27,7 +27,7 @@ def main():
     else:
         device = torch.device("cpu")
 
-    inputJsonFile = open("./../inputJson/BC/" + inputJsonFileName + ".json", "r")
+    inputJsonFile = open("./inputJson/BC/" + inputJsonFileName + ".json", "r")
     inputJson = json.load(inputJsonFile)
     dataPathBase = inputJson["dataPathBase"]
     dataType = inputJson["dataType"]
@@ -60,20 +60,41 @@ def main():
         nRX = 3
         padLen = 0
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
-    
+
+    elif dataType == "SDAR":
+        fs = 100 // dSamp
+        nSubC = 52
+        nRX = 2
+        # padLen = 0
+        activities = ['run', 'sitstand', 'still', 'turn', 'walk']
+
+    elif dataType == 'RUAR':
+        fs = 100
+        nSubC = 26
+        nTX = 2
+        nRX = 2
+        # padLen = 0
+        
+        activities = ['run', 'sitstand', 'still', 'turn', 'walk']
+        modelWin = False
+
+
+
     print('Train BC, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
     dataPath = dataPathBase + "HAR_" + dataType + "/"
     if dataType == 'TAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/"
     elif dataType == 'JAR':
+        dataPath = dataPath + "dS_" + str(dSamp) + "_NLOS/"
+    elif dataType == 'SDAR' or dataType == 'RUAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/"
 
     print("Data:", dataType + ", Dataset path:", dataPath)
-    HARNetSurroPath = './../model/selected/' + surroModelName + '.cpkt'
+    HARNetSurroPath = './model/selected/' + surroModelName + '.cpkt'
     print("Surrogate model path: ", HARNetSurroPath)        
     HARNetSurro = VarLSTMNet(nClasses=len(activities),\
-                    input_size=nSubC*nRX,\
+                    input_size=nTX*nRX*nSubC,\
                     bidirectional=biDir,\
                     hidden_size=nHidden,\
                     num_layers=1,\
@@ -98,10 +119,16 @@ def main():
             # print(data.shape)
             dataDict[activity]['input'].append(data)
 
-            FGM = torch.squeeze(getFGM(torch.from_numpy(data[padLen:, :])\
-                            .float().unsqueeze(0).to(device),\
-                        torch.tensor(actIdx).unsqueeze(0).to(device),\
-                        HARNetSurro))
+            if nTX > 1:
+                FGM = torch.squeeze(getFGM(torch.flatten(torch.from_numpy(data[padLen:, :]), start_dim=1)\
+                                .float().unsqueeze(0).to(device),\
+                            torch.tensor(actIdx).unsqueeze(0).to(device),\
+                            HARNetSurro))
+            else:
+                FGM = torch.squeeze(getFGM(torch.from_numpy(data[padLen:, :])\
+                                .float().unsqueeze(0).to(device),\
+                            torch.tensor(actIdx).unsqueeze(0).to(device),\
+                            HARNetSurro))
             FGM = attAmpRatio * FGM *\
                 LA.norm(torch.from_numpy(data[padLen:, :])) / LA.norm(FGM)
             dataDict[activity]['FGM'].append(FGM.cpu().numpy())
@@ -121,6 +148,7 @@ def main():
                             device,\
                             normalize=True,\
                             nSubC=nSubC,\
+                            nTX=nTX,\
                             nRX=nRX,\
                             padLen=0)
         
@@ -184,6 +212,49 @@ def main():
                 tsDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
                 trDataList = list(set(range(min(len(dataset), 1200))) - set(tsDataList))
 
+        elif dataType == "SDAR":
+            surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
+                        44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
+            if surro:
+                trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                tsDataList = list(set(range(len(dataset))) - set(trDataList))
+            else:
+                tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                trDataList = list(set(range(len(dataset))) - set(tsDataList))
+
+        elif dataType == "RUAR":
+            surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
+                        44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
+            # surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
+            #             44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 69, 70]
+            surroTsList = list(set(range(len(dataset))) - set(surroTrList))
+
+            filteredList = []
+            if actIndex == 0:
+                filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
+                # filteredList = [1, 14, 22, 27, 29, 39, 43, 46, 49, 59, 60, 62] # dS=1
+            elif actIndex == 1:
+                filteredList = [3, 15, 22, 24, 27, 29, 32, 43, 55, 59, 67, 68]
+            #     filteredList = [0, 3, 14, 15, 22, 24, 27, 29, 41, 42, 55, 68] # dS=1
+            elif actIndex == 2:
+                filteredList = [0, 1, 4, 10, 15, 24, 29, 43, 59, 61, 67, 68]
+            #     filteredList = [0, 1, 4, 10, 13, 15, 24, 43, 59, 61, 67, 68] # dS=1
+            elif actIndex == 3:
+                filteredList = [3, 10, 21, 22, 39, 43, 46, 53, 60, 62, 63, 68]
+            #     filteredList = [3, 10, 14, 22, 39, 43, 46, 53, 59, 60, 62, 68]
+            elif actIndex == 4:
+                filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
+            #     filteredList = [10, 14, 22, 27, 29, 32, 39, 42, 43, 59, 68, 71]
+
+            if surro:
+                trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                tsDataList = list(set(surroTsList) - set(filteredList))
+                # tsDataList = list(set(range(len(dataset))) - set(trDataList))
+            else:
+                tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
+                trDataList = list(set(surroTsList) - set(filteredList))
+
+
         trData.append(torch.utils.data.Subset(dataset, trDataList))
         tsData.append(torch.utils.data.Subset(dataset, tsDataList))
         # print(activity, len(trDataList), len(tsDataList), len(dataset))
@@ -204,10 +275,10 @@ def main():
     else:
         LSTMName = "LSTM"
 
-    modelName = dataType + '_BC_' + LSTMName + "_dS_" + str(dSamp) + "_iL_" + str(inputLen)
-    HARNetBCSavePath = './../model/BC/' + modelName + ".cpkt"
-    HARNetBC = LSTMNet_BC(input_size=nSubC*nRX,\
-                            output_size=nSubC*nRX,\
+    modelName = dataType + '_BC_' + LSTMName + "_dS_" + str(dSamp) + "_iL_" + str(inputLen) + "_NLOS"
+    HARNetBCSavePath = './model/BC/' + modelName + ".cpkt"
+    HARNetBC = LSTMNet_BC(input_size=nTX*nRX*nSubC,\
+                            output_size=nTX*nRX*nSubC,\
                             bidirectional=biDir,\
                             hidden_size=nHidden,\
                             num_layers=1,\
@@ -257,7 +328,7 @@ def main():
                 tsNData += tsInput.shape[0]
             
             avgTsLoss = runningLoss / tsNData
-            print("Epoch: %d, trLoss: %.4f, tsLoss: %.4f" % (epoch, avgTrLoss, avgTsLoss), end=' ')
+            print("Epoch: %d, trLoss: %.8f, tsLoss: %.8f" % (epoch, avgTrLoss, avgTsLoss), end=' ')
             
             if bestLoss > avgTsLoss:
                 bestLoss = avgTsLoss
