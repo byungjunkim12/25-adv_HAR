@@ -1,4 +1,5 @@
-inputJson/
+inputJson/LSTM/
+inputJson/GAIL/
 model/
 GAIL_weights/
 testbed/

@@ -1,0 +1,15 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "RUAR",
+    "surroModelName": "RUAR_surro_BiLSTM_dS_2",
+    "dSamp": 2,
+    "padLen": 5,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 1,
+    "learningRate": 5e-6,
+    "surro": true,
+    "inputLen": 5,
+    "targetType": "def",
+    "fromInit": true
+}

@@ -1,0 +1,6 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "TAR",
+    "dSamp": 1,
+    "padLen": 100
+}

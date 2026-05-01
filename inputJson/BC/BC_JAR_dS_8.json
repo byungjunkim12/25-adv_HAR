@@ -1,0 +1,15 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "JAR",
+    "surroModelName": "JAR_target_BiLSTM_dS_8_LOS",
+    "dSamp": 8,
+    "padLen": 5,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 1,
+    "learningRate": 5e-6,
+    "surro": false,
+    "inputLen": 5,
+    "targetType": "def",
+    "fromInit": true
+}
