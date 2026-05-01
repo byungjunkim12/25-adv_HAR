@@ -49,7 +49,6 @@ def main():
 
             indActs = np.where(annot[:, 0] == activity)[0]
             indActsdSamp = indActs[::dSamp]
-            # indActsdSamp = signal.resample_poly(indActs, 1, dSampFactor)
             indPad = np.arange(indActs[0]-padLen*dSamp, indActs[0], dSamp)
             indActswithPad = np.concatenate((indPad, indActsdSamp))
             
