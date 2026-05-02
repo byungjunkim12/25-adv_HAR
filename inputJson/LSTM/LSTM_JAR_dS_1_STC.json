@@ -1,0 +1,14 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "JAR",
+    "dSamp": 1,
+    "padLen": 9,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 500,
+    "learningRate": 5e-6,
+    "surro": false,
+    "dataWin": true,
+    "targetType": "STC",
+    "fromInit": false
+}

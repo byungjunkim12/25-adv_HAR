@@ -1,0 +1,14 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "TAR",
+    "dSamp": 2,
+    "padLen": 50,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 400,
+    "learningRate": 5e-5,
+    "surro": false,
+    "dataWin": true,
+    "targetType": "att",
+    "fromInit": false
+}

@@ -1,0 +1,14 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "JAR",
+    "dSamp": 8,
+    "padLen": 9,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 1,
+    "learningRate": 1e-5,
+    "surro": false,
+    "dataWin": false,
+    "targetType": "BiLSTM_adv",
+    "fromInit": true
+}

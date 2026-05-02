@@ -1,0 +1,14 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataType": "RUAR",
+    "dSamp": 2,
+    "padLen": 0,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 1,
+    "learningRate": 2e-6,
+    "surro": true,
+    "dataWin": false,
+    "targetType": "BiLSTM",
+    "fromInit": false
+}

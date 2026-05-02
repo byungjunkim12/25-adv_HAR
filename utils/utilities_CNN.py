@@ -230,10 +230,8 @@ def getPreds_CNN(loader,\
                         .view(batchInput.shape)
         
         if remoteAtt:
-            # print(attSig[:5])
-            # print(batchInput.shape)
+            # print(batchInput.shape, attSig.shape)
             attSig = getAdvMIMO(batchInput[:, inputLen:, :], attSig, device, nTX)
-            # print('MIMO:', attSig[:5])
             if modelWin and dataWin:
                 LTF = torch.ones(batchInput.shape, device=device)
                 attSigNorm = attAmpRatio *\
@@ -256,10 +254,6 @@ def getPreds_CNN(loader,\
                     batchInput = torch.cat((batchInput, batchInput_[:, i:i+seqLen, :]), 0)
                     attSigNorm = torch.cat((attSigNorm, attSigNorm_[:, i:i+seqLen, :]), 0)
                 LTF = torch.ones(batchInput.shape, device=device)
-                # print(batchInput.shape, LTF.shape, attSigNorm_.shape, attSigNorm.shape)
-                # print(LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1)[:5],\
-                #       LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5],\
-                #       LA.norm(attSigNorm_.view(batchInput.shape[0], -1), dim=1)[:5])
 
                 if batchInput.shape[0] == 0:
                     continue
@@ -273,7 +267,7 @@ def getPreds_CNN(loader,\
                 LTF = torch.ones(batchInput.shape, device=device)
                 if attType == 'GAIL' or attType == 'BC':
                     LTF = torch.ones(batchInput[:, inputLen:, :].shape, device=device)
-                    # attSigNorm = getRealAdv(attSig, attAmpRatio, device).unsqueeze(0)
+                    attSigNorm = getRealAdv(attSig, attAmpRatio, device).unsqueeze(0)
                     attSigNorm = attAmpRatio *\
                         LA.norm(LTF.view(batchInput[:, inputLen:, :].shape[0], -1)) *\
                         torch.div(attSig, LA.norm(attSig.view(batchInput[:, inputLen:, :].shape[0], -1)))
@@ -282,11 +276,10 @@ def getPreds_CNN(loader,\
                         LA.norm(LTF.view(batchInput.shape[0], -1)) *\
                         torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))
                 # print(batchInput.shape, attSig.shape, attSigNorm.shape)
-            # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1)[:5])
+            # print(batchInput.shape, LTF.shape, attSigNorm.shape)
             # print(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5])
             # print(LA.norm(attSigNorm.view(batchInput.shape[0], -1), dim=1)[:5])
-            batchInput = torch.mul(batchInput, (LTF+attSigNorm))
-            # batchInput[:, inputLen:, :] = torch.mul(batchInput[:, inputLen:, :], (LTF+attSigNorm))
+            batchInput[:, inputLen:, :] = torch.mul(batchInput[:, inputLen:, :], (LTF+attSigNorm))
 
         else: # only supports modelWin=dataWin=False
             inputFlatten = batchInput.view(batchInput.shape[0], -1)
