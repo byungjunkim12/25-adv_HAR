@@ -1,6 +1,8 @@
 inputJson/LSTM/
 inputJson/GAIL/
-model/
+model/BC/
+model/GAIL/
+model/LSTM/
 GAIL_weights/
 testbed/
 .vscode/

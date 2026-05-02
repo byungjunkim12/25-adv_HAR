@@ -9,7 +9,6 @@ from torch.utils.data import DataLoader
 
 from collections import defaultdict
 
-# sys.path.append('./../')
 from utils.utilities import *
 from utils.utilitiesDL import *
 
@@ -78,16 +77,6 @@ def main():
         else:
             modelWin = False
 
-    elif dataType == 'SDAR':
-        fs = 100
-        nSubC = 52
-        nTX = 1
-        nRX = 2
-        padLen = 0
-        
-        activities = ['run', 'sitstand', 'still', 'turn', 'walk']
-        modelWin = False
-
     elif dataType == 'RUAR':
         fs = 100
         nSubC = 26
@@ -110,7 +99,6 @@ def main():
         dataPath = dataPath + "dS_" + str(dSamp) + "/" 
     elif dataType == 'RUAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/" 
-        # dataPath = dataPath + "dSamp_" + str(dSamp) + "_complex_env/"
 
     dataDict = {file:[] for file in activities}
     dataDict_att = {file:[] for file in activities}
@@ -121,14 +109,12 @@ def main():
         dataDict_att[activity] = defaultdict(list)
 
         xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
-        # print('shape', xxLoadNP.shape)
         for dataInd, data in enumerate(xxLoadNP):
             dataSlide = []
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
             if data.shape[0] < shortestLen:
                 shortestLen = data.shape[0]
-            # print(data.shape)
             if modelWin:
                 dataWin = True
                 for i in range(padLen, data.shape[0]-seqLen, slideLen):
@@ -136,7 +122,6 @@ def main():
                 dataDict[activity]['input'] = dataDict[activity]['input'] + dataSlide
             else:
                 dataWin = False
-                # print(data.shape)
                 dataDict[activity]['input'].append(data)
             dataDict[activity]['label'] = actIdx*\
                 torch.ones(len(dataDict[activity]['input']), dtype=int, device=device)
@@ -295,62 +280,36 @@ def main():
                         tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
                         trDataList = list(set(range(len(dataset))) - set(tsDataList))
 
-        elif dataType == "SDAR":
-            if modelWin:
-                # trDataList = random.sample(range(minData), int(0.5*minData))
-                # tsDataList = list(set(range(minData)) - set(trDataList))
-
-                trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
-                tsDataList = list(set(range(len(dataset))) - set(trDataList))
-            else:
-                # if actIndex == 0:
-                surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
-                            44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
-                if surro:
-                    trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
-                else:
-                    tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
-
         elif dataType == "RUAR":
             if modelWin:
-                # trDataList = random.sample(range(minData), int(0.5*minData))
-                # tsDataList = list(set(range(minData)) - set(trDataList))
-
                 trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
                 tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
-                surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
-                            44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
-                # surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
-                #             44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 69, 70]
+                # surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
+                #             44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
+                surroTrList = range(len(dataset))
                 surroTsList = list(set(range(len(dataset))) - set(surroTrList))
 
                 filteredList = []
                 if actIndex == 0:
                     filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
-                    # filteredList = [1, 14, 22, 27, 29, 39, 43, 46, 49, 59, 60, 62] # dS=1
                 elif actIndex == 1:
                     filteredList = [3, 15, 22, 24, 27, 29, 32, 43, 55, 59, 67, 68]
-                #     filteredList = [0, 3, 14, 15, 22, 24, 27, 29, 41, 42, 55, 68] # dS=1
                 elif actIndex == 2:
                     filteredList = [0, 1, 4, 10, 15, 24, 29, 43, 59, 61, 67, 68]
-                #     filteredList = [0, 1, 4, 10, 13, 15, 24, 43, 59, 61, 67, 68] # dS=1
                 elif actIndex == 3:
                     filteredList = [3, 10, 21, 22, 39, 43, 46, 53, 60, 62, 63, 68]
-                #     filteredList = [3, 10, 14, 22, 39, 43, 46, 53, 59, 60, 62, 68]
                 elif actIndex == 4:
                     filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
-                #     filteredList = [10, 14, 22, 27, 29, 32, 39, 42, 43, 59, 68, 71]
 
                 if surro:
                     trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    tsDataList = list(set(surroTsList) - set(filteredList))
-                    # tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                    # tsDataList = list(set(surroTsList) - set(filteredList))
+                    tsDataList = list(set(range(len(dataset))) - set(filteredList))
                 else:
                     tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    trDataList = list(set(surroTsList) - set(filteredList))
+                    trDataList = list(set(range(len(dataset))) - set(filteredList))
+                    # tsDataList = list(set(range(len(dataset))) - set(tsDataList))
 
 
         trData_clean = torch.utils.data.Subset(dataset, trDataList)
@@ -489,7 +448,7 @@ def main():
                 runningLoss += trloss.item()
 
             # --------------------------
-            # (B) BiLSTM_adv: use FGM adversarial training
+            # (B) BiLSTM_adv: use FGM for adversarial training
             # --------------------------
             else:
                 x_fgm = make_fgm_examples(
