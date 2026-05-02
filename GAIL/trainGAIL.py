@@ -274,26 +274,19 @@ def main():
         elif dataType == "RUAR":
             surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
                         44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
-            # surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
-            #             44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 69, 70]
             surroTsList = list(set(range(len(dataset))) - set(surroTrList))
 
             filteredList = []
             if actIdx == 0:
                 filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
-                # filteredList = [1, 14, 22, 27, 29, 39, 43, 46, 49, 59, 60, 62] # dS=1
             elif actIdx == 1:
                 filteredList = [3, 15, 22, 24, 27, 29, 32, 43, 55, 59, 67, 68]
-            #     filteredList = [0, 3, 14, 15, 22, 24, 27, 29, 41, 42, 55, 68] # dS=1
             elif actIdx == 2:
                 filteredList = [0, 1, 4, 10, 15, 24, 29, 43, 59, 61, 67, 68]
-            #     filteredList = [0, 1, 4, 10, 13, 15, 24, 43, 59, 61, 67, 68] # dS=1
             elif actIdx == 3:
                 filteredList = [3, 10, 21, 22, 39, 43, 46, 53, 60, 62, 63, 68]
-            #     filteredList = [3, 10, 14, 22, 39, 43, 46, 53, 59, 60, 62, 68]
             elif actIdx == 4:
                 filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
-            #     filteredList = [10, 14, 22, 27, 29, 32, 39, 42, 43, 59, 68, 71]
 
             trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
             tsDataList = list(set(surroTsList) - set(filteredList))

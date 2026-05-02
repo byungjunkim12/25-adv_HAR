@@ -4,7 +4,6 @@ model/BC/
 model/GAIL/
 model/LSTM/
 GAIL_weights/
-testbed/
 .vscode/
 
 # Byte-compiled / optimized / DLL files
