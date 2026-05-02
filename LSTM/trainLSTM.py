@@ -285,11 +285,6 @@ def main():
                 trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
                 tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
-                # surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
-                #             44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
-                surroTrList = range(len(dataset))
-                surroTsList = list(set(range(len(dataset))) - set(surroTrList))
-
                 filteredList = []
                 if actIndex == 0:
                     filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
