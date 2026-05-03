@@ -161,7 +161,7 @@ def main():
     if surro:
         modelName = dataType + '_surro_' + targetType + "_dS_" + str(dSamp) + "_LOS"
     else:
-        modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp) + "_LOS"
+        modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp) + "_NLOS"
     HARNetSavePath = './model/LSTM/' + modelName + ".cpkt"
 
     if modelWin:
