@@ -39,7 +39,7 @@ The artifact enables reproduction of all experimental results presented in the p
 ├── model/selected/          # Pre-trained model checkpoints (51 files)
 ├── data/GAIL_weights/       # Exported GAIL policy weights (for real-time demo)
 ├── data_subset/             # Representative dataset subset for evaluation
-│   ├── HAR_TAR/input_csv/   # TAR: 35 raw CSI recordings (.csv)
+│   ├── HAR_TAR/input_csv/   # TAR: 12 raw CSI recordings (.csv)
 │   ├── HAR_JAR/mat/         # JAR: 300 CSI measurement files (.mat)
 │   └── HAR_RUAR/mat/        # RUAR: 360 channel estimate files (.mat)
 ├── testbed/                 # Evaluation notebooks for paper figures
@@ -93,7 +93,7 @@ A representative subset of the datasets is included in `data_subset/` for verifi
 
 | Dataset | Location | Files | Description |
 |---------|----------|-------|-------------|
-| TAR | `data_subset/HAR_TAR/` | 35 input + 35 annotation CSVs | Raw CSI recordings across 6 activities |
+| TAR | `data_subset/HAR_TAR/` | 12 input + 12 annotation CSVs | Raw CSI recordings (2 per activity) |
 | JAR | `data_subset/HAR_JAR/mat/` | 300 .mat files | CSI measurements in LOS environment |
 | RUAR | `data_subset/HAR_RUAR/mat/` | 360 .mat files | MIMO channel estimates (72 per activity, 5 activities) |
 

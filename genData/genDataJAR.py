@@ -40,7 +40,7 @@ def main():
     for subPath in os.walk(dataPath):
         print('processing', subPath[0], subPath[0].split('/')[-1])
         
-        if subPath[0].split('/')[-1] != 'E3':
+        if subPath[0].split('/')[-1] not in ['E1', 'E2', 'E3']:
             continue
         for fileName in subPath[2]:
             if fileName[-4:] != ".mat":
