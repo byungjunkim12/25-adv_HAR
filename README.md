@@ -134,9 +134,9 @@ After placing raw data, generate the processed NumPy files:
 
 ```bash
 # From the repository root
-python genData/genDataTAR.py -i TAR_dS_20
-python genData/genDataJAR.py -i JAR_dS_8
-python genData/genDataRUAR.py -i RUAR_dS_2
+python3 -m genData.genDataTAR -i TAR_dS_20
+python3 -m genData.genDataJAR -i JAR_dS_8
+python3 -m genData.genDataRUAR -i RUAR_dS_2
 ```
 
 ## Reproducing Results
@@ -168,35 +168,35 @@ Examples:
 
 ### Training from Scratch
 
-All training scripts use the same interface:
+All training scripts are run as Python modules from the repository root using the `-m` flag:
 ```bash
-python <script>.py -i <config_name> -c <cuda_device>
+python3 -m <module_path> -i <config_name> -c <cuda_device>
 ```
 where `-i` specifies the config file name (without `.json` extension) and `-c` the CUDA device index (-1 for CPU).
 
 **Step 1: Train target and surrogate classifiers**
 ```bash
 # Target models
-python LSTM/trainLSTM.py -i LSTM_TAR_dS_20_target -c 0
-python LSTM/trainLSTM.py -i LSTM_JAR_dS_8_target -c 0
-python LSTM/trainLSTM.py -i LSTM_RUAR_dS_2_target -c 0
+python3 -m LSTM.trainLSTM -i LSTM_TAR_dS_20_target -c 0
+python3 -m LSTM.trainLSTM -i LSTM_JAR_dS_8_target -c 0
+python3 -m LSTM.trainLSTM -i LSTM_RUAR_dS_2_target -c 0
 
 # Surrogate models
-python LSTM/trainLSTM.py -i LSTM_TAR_dS_20 -c 0
-python LSTM/trainLSTM.py -i LSTM_JAR_dS_8 -c 0
-python LSTM/trainLSTM.py -i LSTM_RUAR_dS_2 -c 0
+python3 -m LSTM.trainLSTM -i LSTM_TAR_dS_20 -c 0
+python3 -m LSTM.trainLSTM -i LSTM_JAR_dS_8 -c 0
+python3 -m LSTM.trainLSTM -i LSTM_RUAR_dS_2 -c 0
 ```
 
 **Step 2: Train attack models**
 ```bash
 # Behavioral Cloning
-python compScheme/trainBC.py -i BC_TAR_dS_20 -c 0
-python compScheme/trainBC.py -i BC_JAR_dS_8 -c 0
-python compScheme/trainBC.py -i BC_RUAR_dS_2 -c 0
+python3 -m compScheme.trainBC -i BC_TAR_dS_20 -c 0
+python3 -m compScheme.trainBC -i BC_JAR_dS_8 -c 0
+python3 -m compScheme.trainBC -i BC_RUAR_dS_2 -c 0
 
 # GAIL (one policy per activity)
-python GAIL/trainGAIL.py -i TAR_nH_200_LR_5e-6_iL_5_bed -c 0
-python GAIL/trainGAIL.py -i TAR_nH_200_LR_5e-6_iL_5_fall -c 0
+python3 -m GAIL.trainGAIL -i TAR_nH_200_LR_5e-6_iL_5_bed -c 0
+python3 -m GAIL.trainGAIL -i TAR_nH_200_LR_5e-6_iL_5_fall -c 0
 # ... repeat for each activity (configs in inputJson/GAIL/)
 ```
 
