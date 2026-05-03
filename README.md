@@ -216,12 +216,14 @@ jupyter notebook
 
 | Notebook              | Paper Figure | Description |
 |-----------------------|-------------|-------------|
+| `tb_ASR.ipynb`        | Fig. 8     | ASR vs. PSR (disable `getRealAdv` in `getAcc` for digital-only evaluation) |
+| `tb_ASR.ipynb`        | Fig. 9(a-b) | Per-activity accuracy under attack (`remoteAtt = True` for remote, `False` for digital) |
+| `tb_ASR.ipynb`        | Fig. 10(a-b) | Alternative model evaluations (use configs such as `LSTM_TAR_dS_2_survey`, `LSTM_RUAR_dS_2_ImgFi`) |
+| `tb_AAE_fig10a.ipynb` | Fig. 10(a) | Adversarial evaluation when target model is Model D |
 | `tb_fig7b.ipynb`      | Fig. 7(b)  | Perturbation signal analysis (time and frequency domain) |
-| `tb_AAE_fig10a.ipynb` | Fig. 10(a) | Adversarial confusion matrices across attack types |
-| `tb_fig11.ipynb`      | Fig. 11    | PSR comparison across attack methods |
+| `tb_fig11.ipynb`      | Fig. 11    | PSR distribution over time |
 | `tb_LOS_fig12.ipynb`  | Fig. 12    | Cross-environment (LOS/NLOS) attack evaluation |
-| `tb_fig14.ipynb`      | Fig. 14    | Real-time demonstration: ASR and BER results |
-| `tb_ASR.ipynb`        | Fig. 13    | ECDF of PSR and throughput analysis |
+| `tb_fig14.ipynb`      | Fig. 13, 14 | Real-time demonstration results; Fig. 13 is derived from further computation of tb_fig14 outputs |
 
 **Note:** Notebooks load pre-trained models from `model/selected/` and config files from `inputJson/LSTM/`. Verify that paths in the notebook cells match your local setup.
 
@@ -231,18 +233,16 @@ Each script generates one or more subplots for the paper figures. Update `figure
 
 | Script(s)                          | Paper Figure | Description |
 |------------------------------------|-------------|-------------|
-| `figure_TAR_1.m`, `figure_TAR_2.m` | Fig. 8(a-b) | ASR vs. PSR for TAR (Model A, Model B) |
-| `figure_JAR_1.m`, `figure_JAR_2.m` | Fig. 8(c-d) | ASR vs. PSR for JAR (Model C, Model D) |
-| `figure_RUAR_1.m`                  | Fig. 8(e)   | ASR vs. PSR for RUAR (Model E) |
-| `figure_TAR1_act.m`                | Fig. 9(a)   | Per-activity accuracy under attack (TAR) |
-| `figure_RUAR1_act.m`               | Fig. 9(b)   | Per-activity accuracy under attack (RUAR) |
-| `figure_ASR_digital_TAR.m`, `..._JAR.m`, `..._RUAR.m` | Fig. 10(b-d) | Digital domain ASR evaluation |
-| `figure_ASR_remote_TAR.m`, `..._JAR.m`, `..._RUAR.m`  | Fig. 13(a-c) | Remote attack ASR |
-| `figure_ASR_remote_Oracle.m`       | Fig. 13(d)  | Oracle (LTF-only) comparison |
-| `figure_thr_TAR.m`, `..._RUAR.m`  | Fig. 15     | Throughput impact at different SNRs |
-| `figure_thrMIMO_TAR.m`, `..._RUAR.m` | Fig. 16  | Throughput vs. MIMO configuration |
+| `figure_dSamp_line.m`              | Fig. 7(a)   | HAR accuracy vs. sampling frequency |
+| `figure_ASR_remote_Oracle.m`       | Fig. 8      | ASR vs. PSR with Oracle comparison |
+| `figure_ASR_remote_TAR.m`, `..._JAR.m`, `..._RUAR.m`  | Fig. 9(a) | Remote attack ASR |
+| `figure_ASR_digital_TAR.m`, `..._JAR.m`, `..._RUAR.m` | Fig. 9(b) | Digital domain ASR evaluation |
+| `figure_TAR_1.m`, `figure_TAR_2.m`, `figure_JAR_1.m`, `figure_JAR_2.m`, `figure_RUAR_1.m` | Fig. 10(a) | ASR vs. PSR across models and datasets |
+| `figure_TAR1_act.m`, `figure_RUAR1_act.m` | Fig. 10(b) | Per-activity accuracy under attack |
 | `figure_targetAcc_LOS.m`, `..._NLOS.m` | Fig. 12 | Cross-environment target accuracy (LOS/NLOS) |
-| `figure_dSamp_line.m`              | Fig. 6      | HAR accuracy vs. sampling frequency |
+| `figure_thr_TAR.m`, `..._RUAR.m`  | Fig. 13     | Throughput impact at different SNRs |
+| `real_time_demonstration/MATLAB/figure_cdf_BER.m` | Fig. 15 | BER CDF from real-time demonstration (requires real-time demo data) |
+| `figure_ASR_defense_TAR.m`         | Fig. 16     | ASR under defense mechanisms |
 
 ## Real-time Demonstration
 
