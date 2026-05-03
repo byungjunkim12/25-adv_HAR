@@ -1,6 +1,6 @@
 # Adversarial Attacks on WiFi CSI-based Human Activity Recognition
 
-This repository contains the source code, pre-trained models, and evaluation scripts for the paper submitted to ACM CCS 2025.
+This repository contains the source code, pre-trained models, and evaluation scripts for the paper submitted to ACM CCS 2026.
 The artifact enables reproduction of all experimental results presented in the paper, including adversarial attack evaluations across multiple WiFi sensing datasets and a real-time over-the-air demonstration.
 
 ## Repository Structure
@@ -96,6 +96,12 @@ A representative subset of the datasets is included in `data_subset/` for verifi
 | RUAR | `data_subset/HAR_RUAR/mat/` | 360 .mat files | MIMO channel estimates (72 per activity, 5 activities) |
 
 All config files under `inputJson/` are pre-configured with `"dataPathBase": "./data_subset/"` to use this subset out of the box.
+
+**Note on JAR dataset:** The JAR dataset is not included in this repository due to its size. It is a publicly available Wi-Fi CSI dataset for human activity recognition in LOS and NLOS indoor environments, originally published in:
+
+> B. A. Alsaify, M. M. Almazari, R. Alazrai, and M. I. Daoud, "A dataset for Wi-Fi-based human activity recognition in line-of-sight and non-line-of-sight indoor environments," *Data in Brief*, vol. 33, 106534, Dec. 2020. DOI: [10.1016/j.dib.2020.106534](https://doi.org/10.1016/j.dib.2020.106534)
+
+The dataset can be downloaded from [Mendeley Data](https://data.mendeley.com/datasets/v38wjmz6f6/1). After downloading, place the `.mat` files under `<dataPathBase>/HAR_JAR/mat/E3/` and run the preprocessing script (`genData/genDataJAR.py`).
 
 ### Full Dataset Setup
 
