@@ -1,0 +1,24 @@
+{
+    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "targetModelName": "JAR_surro_BiLSTM_dS_8_LOS",
+    "surroModelName": "JAR_target_BiLSTM_dS_8_LOS",
+    "trExpDataRatio": 0.96,
+    "nHiddenGAIL": 200,
+    "padLen": 5,
+    "inputLen": 5,
+    "dSamp": 8,
+    "trainActs": ["walk"],
+    "fromInit": true,
+    "trainConfig":{
+        "num_iters": 4000,
+        "lambda": 5e-5,
+        "gae_gamma": 0.99,
+        "gae_lambda": 0.99,
+        "epsilon": 0.01,
+        "max_kl": 0.01,
+        "cg_damping": 0.1,
+        "opt_d_LR": 5e-6,
+        "normalize_advantage": true,
+        "expFGM_amp_ratio": 0.1
+    }
+}
