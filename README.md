@@ -39,7 +39,8 @@ The artifact enables reproduction of all experimental results presented in the p
 ├── model/selected/          # Pre-trained model checkpoints (51 files)
 ├── data/GAIL_weights/       # Exported GAIL policy weights (for real-time demo)
 ├── data_subset/             # Representative dataset subset for evaluation
-│   ├── HAR_TAR/input_csv/   # TAR: 41 raw CSI recordings (.csv)
+│   ├── HAR_TAR/input_csv/   # TAR: 35 raw CSI recordings (.csv)
+│   ├── HAR_JAR/mat/         # JAR: 300 CSI measurement files (.mat)
 │   └── HAR_RUAR/mat/        # RUAR: 360 channel estimate files (.mat)
 ├── testbed/                 # Evaluation notebooks for paper figures
 │   ├── tb_fig7b.ipynb       # Perturbation signal analysis
@@ -93,15 +94,12 @@ A representative subset of the datasets is included in `data_subset/` for verifi
 | Dataset | Location | Files | Description |
 |---------|----------|-------|-------------|
 | TAR | `data_subset/HAR_TAR/` | 35 input + 35 annotation CSVs | Raw CSI recordings across 6 activities |
+| JAR | `data_subset/HAR_JAR/mat/` | 300 .mat files | CSI measurements in LOS environment |
 | RUAR | `data_subset/HAR_RUAR/mat/` | 360 .mat files | MIMO channel estimates (72 per activity, 5 activities) |
 
 All config files under `inputJson/` are pre-configured with `"dataPathBase": "./data_subset/"` to use this subset out of the box.
 
-**Note on JAR dataset:** The JAR dataset is not included in this repository due to its size. It is a publicly available Wi-Fi CSI dataset for human activity recognition in LOS and NLOS indoor environments, originally published in:
-
-> B. A. Alsaify, M. M. Almazari, R. Alazrai, and M. I. Daoud, "A dataset for Wi-Fi-based human activity recognition in line-of-sight and non-line-of-sight indoor environments," *Data in Brief*, vol. 33, 106534, Dec. 2020. DOI: [10.1016/j.dib.2020.106534](https://doi.org/10.1016/j.dib.2020.106534)
-
-The dataset can be downloaded from [Mendeley Data](https://data.mendeley.com/datasets/v38wjmz6f6/1). After downloading, place the `.mat` files under `<dataPathBase>/HAR_JAR/mat/E3/` and run the preprocessing script (`genData/genDataJAR.py`).
+**Note:** Since this repository includes only a subset of the full datasets, results obtained from the subset may not be consistent with those reported in the paper. The subset is provided to verify the methodology and enable reviewers to run the code end-to-end.
 
 ### Full Dataset Setup
 
