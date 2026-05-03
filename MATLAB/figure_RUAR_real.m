@@ -1,5 +1,5 @@
 close all;
-figure_save_path = '/Users/byungjun/Library/CloudStorage/GoogleDrive-byk004@ucsd.edu/My Drive/05 Publication/26-MOBICOM-HAR_attack/figure/';
+figure_save_path = './figure/';
 figure_file_name = 'ASR_BER_demo.pdf';
 
 %% 공통 데이터

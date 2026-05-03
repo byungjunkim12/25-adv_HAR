@@ -1,4 +1,4 @@
-figure_save_path = '/Users/byungjun/Library/CloudStorage/GoogleDrive-byk004@ucsd.edu/My Drive/05 Publication/26-MOBICOM-HAR_attack/figure/';
+figure_save_path = './figure/';
 
 % Data
 acc_woAtt     = [60, 63, 60, 60, 67] * 1.44;

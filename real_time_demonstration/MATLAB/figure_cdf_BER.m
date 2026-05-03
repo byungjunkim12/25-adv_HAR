@@ -128,7 +128,7 @@ drawnow;
 uistack(lg, 'top');
 
 
-figure_save_path = '/Users/byungjun/Library/CloudStorage/GoogleDrive-byk004@ucsd.edu/My Drive/05 Publication/26-MOBICOM-HAR_attack/figure/';
+figure_save_path = './figure/';
 figure_file_name = 'cdf_BER.pdf';
 
 exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');

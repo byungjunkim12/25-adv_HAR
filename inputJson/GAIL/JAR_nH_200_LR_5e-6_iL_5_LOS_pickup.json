@@ -1,5 +1,5 @@
 {
-    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataPathBase": "./data_subset/",
     "targetModelName": "JAR_target_BiLSTM_dS_8_LOS",
     "surroModelName": "JAR_surro_BiLSTM_dS_8_LOS",
     "trExpDataRatio": 0.96,

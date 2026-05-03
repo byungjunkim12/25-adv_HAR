@@ -1,4 +1,4 @@
-figure_save_path = '/Users/byungjun/Library/CloudStorage/GoogleDrive-byk004@ucsd.edu/My Drive/05 Publication/26-MOBICOM-HAR_attack/figure/';
+figure_save_path = './figure/';
 figure_file_name = 'surro_dSamp.pdf';
 
 sampJAR = [320, 160, 80, 40, 20, 10, 5, 2, 1];

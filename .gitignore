@@ -1,3 +1,4 @@
+.DS_Store
 model/BC/
 model/GAIL/
 model/LSTM/

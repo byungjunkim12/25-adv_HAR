@@ -1,5 +1,5 @@
 {
-    "dataPathBase": "/project/iarpa/wifiHAR/",
+    "dataPathBase": "./data_subset/",
     "dataType": "JAR",
     "dSamp": 8
 }

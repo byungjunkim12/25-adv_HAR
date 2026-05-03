@@ -1,4 +1,4 @@
-figure_save_path = '/Users/byungjun/Library/CloudStorage/GoogleDrive-byk004@ucsd.edu/My Drive/05 Publication/26-MOBICOM-HAR_attack/figure/';
+figure_save_path = './figure/';
 figure_file_name = 'targetAcc.pdf';
 
 % Data
