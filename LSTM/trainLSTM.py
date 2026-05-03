@@ -264,9 +264,6 @@ def main():
 
         elif dataType == "TAR":
             if modelWin:
-                # trDataList = random.sample(range(minData), int(0.5*minData))
-                # tsDataList = list(set(range(minData)) - set(trDataList))
-
                 trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
                 tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
@@ -285,25 +282,28 @@ def main():
                 trDataList = random.sample(range(len(dataset)), int(0.5*len(dataset)))
                 tsDataList = list(set(range(len(dataset))) - set(trDataList))
             else:
-                filteredList = []
-                if actIndex == 0:
-                    filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
-                elif actIndex == 1:
-                    filteredList = [3, 15, 22, 24, 27, 29, 32, 43, 55, 59, 67, 68]
-                elif actIndex == 2:
-                    filteredList = [0, 1, 4, 10, 15, 24, 29, 43, 59, 61, 67, 68]
-                elif actIndex == 3:
-                    filteredList = [3, 10, 21, 22, 39, 43, 46, 53, 60, 62, 63, 68]
-                elif actIndex == 4:
-                    filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
+                surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
+                            44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
+
+                # filteredList = []
+                # if actIndex == 0:
+                #     filteredList = [1, 11, 14, 22, 27, 29, 39, 43, 46, 49, 52, 60]
+                # elif actIndex == 1:
+                #     filteredList = [3, 15, 22, 24, 27, 29, 32, 43, 55, 59, 67, 68]
+                # elif actIndex == 2:
+                #     filteredList = [0, 1, 4, 10, 15, 24, 29, 43, 59, 61, 67, 68]
+                # elif actIndex == 3:
+                #     filteredList = [3, 10, 21, 22, 39, 43, 46, 53, 60, 62, 63, 68]
+                # elif actIndex == 4:
+                #     filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
 
                 if surro:
                     trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    # tsDataList = list(set(surroTsList) - set(filteredList))
-                    tsDataList = list(set(range(len(dataset))) - set(filteredList))
+                    tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                    # tsDataList = list(set(range(len(dataset))) - set(filteredList))
                 else:
                     tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    trDataList = list(set(range(len(dataset))) - set(filteredList))
+                    trDataList = list(set(range(len(dataset))) - set(tsDataList))
                     # tsDataList = list(set(range(len(dataset))) - set(tsDataList))
 
 
