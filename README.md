@@ -1,6 +1,6 @@
 # Adversarial Attacks on WiFi CSI-based Human Activity Recognition
 
-This repository contains the source code, pre-trained models, and evaluation scripts for the paper submitted to ACM CCS 2026.
+This repository contains the source code, pre-trained models, and evaluation scripts for the paper submitted to ACM MobiCom 2027.
 The artifact enables reproduction of all experimental results presented in the paper, including adversarial attack evaluations across multiple WiFi sensing datasets and a real-time over-the-air demonstration.
 
 ## Repository Structure
