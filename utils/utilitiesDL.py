@@ -205,16 +205,6 @@ class LSTMNet_att(nn.Module):
         out = self.fc(attended_output)
         out = F.softmax(out, dim=1)
 
-        # att = torch.squeeze(torch.tanh(torch.tensordot(hi, self.attWeight, dims=1) + self.attBias))
-        # if hi.shape[0] == 1:
-        #     att = torch.unsqueeze(att, 0)
-        # att = self.softmax(att)
-        # hi = torch.mul(hi, torch.unsqueeze(att, 2))
-
-        # hi = hi.reshape(hi.shape[0], -1) #reshaping the data for Dense layer next
-        # out = self.relu(hi)
-        # out = self.fc(out) #Final Output
-        # out = self.softmax(out)
         return out
     
 
@@ -474,3 +464,351 @@ class ImgFiCNN(nn.Module):
         x = torch.flatten(x, 1)
         x = self.dropout(x)
         return self.fc(x)
+    
+
+
+import torch
+import torch.nn as nn
+
+
+class ViTNet_CSI(nn.Module):
+    """
+    CSI Vision Transformer.
+
+    Two input modes, matching the two pipelines evaluated in Luo et al.,
+    "Vision Transformers for HAR Using WiFi CSI", IEEE IoT-J 11(17), 2024:
+
+    input_mode='stft' (default; the paper's UT-HAR pipeline, Fig. 1)
+        Consumes the STFT feature produced by compute_stft_feature():
+            x: [batch, nLinks, nFreq, nFrames, nSubC]  e.g. [B, 4, 6, 49, 26]
+        Internal time-frequency image (links as channels):
+            [batch, 4, nFreq*nSubC, nFrames]           e.g. [B, 4, 156, 49]
+        The paper reports that ViTs perform markedly better on spectrogram
+        input than on raw CSI (Sec. IV-D), so this is the default.
+
+    input_mode='csi' (the paper's NTU-Fi pipeline)
+        Consumes raw flattened CSI:
+            x: [batch, seq_length, nRX*nTX*nSubC]      e.g. [B, 250, 104]
+        Feature ordering assumption (RX-major):
+            RX0-TX0: 26 subcarriers
+            RX0-TX1: 26 subcarriers
+            RX1-TX0: 26 subcarriers
+            RX1-TX1: 26 subcarriers
+        Internal CSI image:
+            [batch, 4, 26, 250]
+
+    Note: the paper flattens antenna x subcarrier into a single-channel 2-D
+    image, whereas this implementation keeps the nLinks MIMO streams as conv
+    input channels. That preserves the parallel-measurement structure of the
+    2x2 RUAR array and keeps the token count tractable.
+    """
+
+    def __init__(
+        self,
+        nClasses,
+        device="cpu",
+        input_mode="stft",
+        seq_length=250,
+        num_rx=2,
+        num_tx=2,
+        num_subcarriers=26,
+        num_freq=6,
+        num_frames=49,
+        patch_size=None,
+        embed_dim=128,
+        num_heads=4,
+        num_layers=4,
+        mlp_dim=512,
+        dropout=0.1,
+    ):
+        super().__init__()
+
+        if input_mode not in ("stft", "csi"):
+            raise ValueError(
+                f"input_mode must be 'stft' or 'csi', got {input_mode!r}."
+            )
+
+        self.nClasses = nClasses
+        # getPreds_CNN()/getPreds() read model.device, so keep the same
+        # convention as VarLSTMNet/ImgFiCNN.
+        self.device = device
+        self.input_mode = input_mode
+        self.seq_length = seq_length
+        self.num_rx = num_rx
+        self.num_tx = num_tx
+        self.num_subcarriers = num_subcarriers
+        self.num_freq = num_freq
+        self.num_frames = num_frames
+        self.num_links = num_rx * num_tx
+        self.input_size = (
+            num_rx * num_tx * num_subcarriers
+        )
+
+        # Geometry of the 2-D image handed to the patch embedding.
+        if input_mode == "stft":
+            # [B, nLinks, nFreq*nSubC, nFrames]
+            image_height = num_freq * num_subcarriers
+            image_width = num_frames
+            if patch_size is None:
+                patch_size = (num_freq, 7)
+            height_name, width_name = "num_freq*num_subcarriers", "num_frames"
+        else:
+            # [B, nLinks, nSubC, seq_length]
+            image_height = num_subcarriers
+            image_width = seq_length
+            if patch_size is None:
+                patch_size = (2, 25)
+            height_name, width_name = "num_subcarriers", "seq_length"
+
+        height_patch, width_patch = patch_size
+
+        if image_height % height_patch != 0:
+            raise ValueError(
+                f"{height_name}={image_height} must be "
+                f"divisible by patch_size[0]={height_patch}."
+            )
+
+        if image_width % width_patch != 0:
+            raise ValueError(
+                f"{width_name}={image_width} must be "
+                f"divisible by patch_size[1]={width_patch}."
+            )
+
+        if embed_dim % num_heads != 0:
+            raise ValueError(
+                f"embed_dim={embed_dim} must be "
+                f"divisible by num_heads={num_heads}."
+            )
+
+        self.image_height = image_height
+        self.image_width = image_width
+        self.patch_size = (height_patch, width_patch)
+
+        self.num_height_patches = image_height // height_patch
+        self.num_width_patches = image_width // width_patch
+        self.num_patches = (
+            self.num_height_patches
+            * self.num_width_patches
+        )
+
+        # stft: [B, 4, 156, 49] -> [B, embed_dim, 26, 7]
+        # csi:  [B, 4,  26, 250] -> [B, embed_dim, 13, 10]
+        self.patch_embedding = nn.Conv2d(
+            in_channels=self.num_links,
+            out_channels=embed_dim,
+            kernel_size=(
+                height_patch,
+                width_patch,
+            ),
+            stride=(
+                height_patch,
+                width_patch,
+            ),
+        )
+
+        self.cls_token = nn.Parameter(
+            torch.zeros(1, 1, embed_dim)
+        )
+
+        self.position_embedding = nn.Parameter(
+            torch.zeros(
+                1,
+                self.num_patches + 1,
+                embed_dim,
+            )
+        )
+
+        self.embedding_dropout = nn.Dropout(dropout)
+
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=embed_dim,
+            nhead=num_heads,
+            dim_feedforward=mlp_dim,
+            dropout=dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer=encoder_layer,
+            num_layers=num_layers,
+            norm=nn.LayerNorm(embed_dim),
+        )
+
+        self.classifier = nn.Sequential(
+            nn.LayerNorm(embed_dim),
+            nn.Dropout(dropout),
+            nn.Linear(embed_dim, nClasses),
+        )
+
+        self._initialize_weights()
+
+    def _initialize_weights(self):
+        nn.init.trunc_normal_(
+            self.cls_token,
+            std=0.02,
+        )
+
+        nn.init.trunc_normal_(
+            self.position_embedding,
+            std=0.02,
+        )
+
+        nn.init.trunc_normal_(
+            self.patch_embedding.weight,
+            std=0.02,
+        )
+
+        if self.patch_embedding.bias is not None:
+            nn.init.zeros_(self.patch_embedding.bias)
+
+        for module in self.classifier.modules():
+            if isinstance(module, nn.Linear):
+                nn.init.trunc_normal_(
+                    module.weight,
+                    std=0.02,
+                )
+
+                if module.bias is not None:
+                    nn.init.zeros_(module.bias)
+
+    def reshape_stft(self, x):
+        """
+        [B, L, F, T, SC]      (compute_stft_feature output)
+        -> [B, L, F, SC, T]
+        -> [B, L, F*SC, T]
+        """
+        if x.ndim != 5:
+            raise ValueError(
+                "input_mode='stft' expects shape "
+                "[batch, links, freq, frames, subcarriers], "
+                f"but received {tuple(x.shape)}."
+            )
+
+        batch_size, num_links, num_freq, num_frames, num_subcarriers = x.shape
+
+        if num_links != self.num_links:
+            raise ValueError(
+                f"Expected {self.num_links} MIMO links, "
+                f"but received {num_links}."
+            )
+
+        if num_freq != self.num_freq:
+            raise ValueError(
+                f"Expected {self.num_freq} STFT frequency bins, "
+                f"but received {num_freq}."
+            )
+
+        if num_frames != self.num_frames:
+            raise ValueError(
+                f"Expected {self.num_frames} STFT frames, "
+                f"but received {num_frames}."
+            )
+
+        if num_subcarriers != self.num_subcarriers:
+            raise ValueError(
+                f"Expected {self.num_subcarriers} subcarriers, "
+                f"but received {num_subcarriers}."
+            )
+
+        # [B, L, F, SC, T]
+        x = x.permute(0, 1, 2, 4, 3)
+
+        # [B, L, F*SC, T]
+        x = x.reshape(
+            batch_size,
+            self.num_links,
+            num_freq * num_subcarriers,
+            num_frames,
+        )
+
+        return x.contiguous()
+
+    def reshape_csi(self, x):
+        """
+        [B, T, 104]
+        -> [B, T, RX, TX, SC]
+        -> [B, RX, TX, SC, T]
+        -> [B, 4, SC, T]
+        """
+        if x.ndim != 3:
+            raise ValueError(
+                "Expected input shape [batch, time, features], "
+                f"but received {tuple(x.shape)}."
+            )
+
+        batch_size, time_length, feature_size = x.shape
+
+        if time_length != self.seq_length:
+            raise ValueError(
+                f"Expected {self.seq_length} time samples, "
+                f"but received {time_length}."
+            )
+
+        if feature_size != self.input_size:
+            raise ValueError(
+                f"Expected {self.input_size} CSI features, "
+                f"but received {feature_size}."
+            )
+
+        # RX-major:
+        # [B, T, RX, TX, SC]
+        x = x.reshape(
+            batch_size,
+            self.seq_length,
+            self.num_rx,
+            self.num_tx,
+            self.num_subcarriers,
+        )
+
+        # [B, RX, TX, SC, T]
+        x = x.permute(0, 2, 3, 4, 1)
+
+        # [B, RX*TX, SC, T]
+        x = x.reshape(
+            batch_size,
+            self.num_links,
+            self.num_subcarriers,
+            self.seq_length,
+        )
+
+        return x.contiguous()
+
+    def forward_features(self, x):
+        batch_size = x.size(0)
+
+        # stft: [B, 4, 6, 49, 26] -> [B, 4, 156, 49]
+        # csi:  [B, 250, 104]     -> [B, 4,  26, 250]
+        if self.input_mode == "stft":
+            x = self.reshape_stft(x)
+        else:
+            x = self.reshape_csi(x)
+
+        # -> [B, embed_dim, H/pH, W/pW]
+        x = self.patch_embedding(x)
+
+        # -> [B, embed_dim, 130]
+        # -> [B, 130, embed_dim]
+        x = x.flatten(start_dim=2).transpose(1, 2)
+
+        cls_token = self.cls_token.expand(
+            batch_size,
+            -1,
+            -1,
+        )
+
+        # [B, 131, embed_dim]
+        x = torch.cat((cls_token, x), dim=1)
+        x = x + self.position_embedding
+        x = self.embedding_dropout(x)
+
+        x = self.transformer(x)
+
+        return x[:, 0]
+
+    def forward(self, x):
+        features = self.forward_features(x)
+
+        # Return logits for CrossEntropyLoss.
+        return self.classifier(features)    

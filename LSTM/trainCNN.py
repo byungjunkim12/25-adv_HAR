@@ -2,6 +2,7 @@ import argparse
 import random
 import json
 import sys
+import os
 
 import numpy as np
 import torch
@@ -41,7 +42,10 @@ def main():
     surro = inputJson["surro"]
     targetType = inputJson["targetType"]
     fromInit = inputJson["fromInit"]
-    
+    # ViT-only knobs; defaults preserve the previous hardcoded values.
+    nLayersViT = inputJson.get("nLayersViT", 4)
+    embedDimViT = inputJson.get("embedDimViT", 128)
+
     inputJsonFile.close()
         
     if dataType == 'RUAR':
@@ -53,7 +57,10 @@ def main():
         
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
         modelWin = False
-
+        
+        if targetType == 'vit':
+                # Each stored sample already has fixed length 250.
+                seqLen = 250
 
     print('TrainLSTM, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
@@ -92,7 +99,7 @@ def main():
             'longest:', longestLen, 'shortest:', shortestLen)
     if modelWin:
         padLen = 0
-    else:
+    elif targetType != 'vit':
         seqLen = 0
         
     # split data into train and test
@@ -128,15 +135,20 @@ def main():
                 elif actIndex == 4:
                     filteredList = [10, 14, 22, 27, 29, 32, 39, 40, 42, 43, 68, 71]
 
+                # Target is trained on the full set: the attack evaluation
+                # targets the best-fit classifier, not a held-out-generalization
+                # one. NOTE: tsDataList is therefore a subset of trDataList for
+                # the target, so tsAcc below is a fit measure, not a
+                # generalization measure.
+                surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\
+                            44, 47, 48, 50, 51, 56, 57, 58, 64, 65, 66, 69, 70]
+
                 if surro:
                     trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                    # tsDataList = list(set(surroTsList) - set(filteredList))
                     tsDataList = list(set(range(len(dataset))) - set(filteredList))
                 else:
-                    # tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
                     trDataList = list(set(range(len(dataset))))
                     tsDataList = list(set(range(len(dataset))) - set(filteredList))
-                    # tsDataList = list(set(range(len(dataset))) - set(tsDataList))
 
 
         trData.append(torch.utils.data.Subset(dataset, trDataList))
@@ -179,12 +191,43 @@ def main():
                         device=device,\
                         in_pairs=nTX*nRX,\
                         n_subc=nSubC)
+    elif targetType == 'vit':
+        seqLen = 250
+        # Geometry of compute_stft_feature() output, derived from its
+        # win_len/overlap defaults so this stays in sync if they change.
+        stftWinLen = 10
+        stftOverlap = 5
+        nFreq = stftWinLen // 2 + 1
+        nFrames = (seqLen - stftWinLen) // (stftWinLen - stftOverlap) + 1
+        HARNet = ViTNet_CSI(
+            nClasses=len(activities),
+            device=device,
+            input_mode='stft',
+            seq_length=seqLen,
+            num_rx=nRX,
+            num_tx=nTX,
+            num_subcarriers=nSubC,
+            num_freq=nFreq,
+            num_frames=nFrames,
+            patch_size=(nFreq, 7),
+            embed_dim=embedDimViT,
+            num_heads=4,
+            num_layers=nLayersViT,
+            mlp_dim=512,
+            dropout=0.1,
+        )
+        print('ViT layers:', nLayersViT, 'embed dim:', embedDimViT)
+
     HARNet.to(device)
     if fromInit:
-        HARNet.apply(init_weights)
+        if targetType != 'vit':
+            HARNet.apply(init_weights)
     else:
         HARNet.load_state_dict(torch.load(HARNetSavePath, map_location=device, weights_only=True))
-    opt = torch.optim.Adam(HARNet.parameters(), lr=LR)
+    if targetType == 'vit':
+        opt = torch.optim.AdamW(HARNet.parameters(), lr=LR, weight_decay=1e-4)
+    else:
+        opt = torch.optim.Adam(HARNet.parameters(), lr=LR)
 
     bestAcc = 0.0
     patience = 0
@@ -222,6 +265,7 @@ def main():
                         inputLen=0)
         
         runningLoss = 0.0
+        HARNet.eval()
         for tsData in tsLoader:
             if modelWin:
                 tsInput = tsData['input']

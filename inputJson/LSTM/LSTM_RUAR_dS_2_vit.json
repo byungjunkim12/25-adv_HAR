@@ -1,0 +1,14 @@
+{
+    "dataPathBase": "./data_subset/",
+    "dataType": "RUAR",
+    "dSamp": 2,
+    "padLen": 0,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 16,
+    "learningRate": 1e-3,
+    "surro": false,
+    "dataWin": false,
+    "targetType": "vit",
+    "fromInit": true
+}

@@ -707,6 +707,7 @@ def untargeted_multiplicative_uap_1T90(
     delta_m_min=0.5,
     delta_m_max=3.0,
     dSampRatio=1.0,
+    nFeat=None,
 ):
     assert longestlen and longestlen > 0
     model.to(device)
@@ -715,8 +716,15 @@ def untargeted_multiplicative_uap_1T90(
         p.requires_grad_(False)
     model.train()  # IMPORTANT: cuDNN RNN backward requires training mode
 
+    # Feature dimension is nTX*nRX*nSubC: 90 for TAR/JAR (1x3x30) but 104 for
+    # RUAR (2x2x26), so infer it from the data rather than hardcoding 90.
+    if nFeat is None:
+        for _x, _y in dataloader:
+            nFeat = _x.shape[-1]
+            break
+
     # universal multiplicative perturbation over time×features
-    delta_m = torch.ones((1, longestlen, 90), device=device)
+    delta_m = torch.ones((1, longestlen, nFeat), device=device)
 
     @torch.no_grad()
     def uasr():

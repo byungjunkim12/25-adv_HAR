@@ -103,7 +103,10 @@ def getPreds_CNN(loader,\
         avgAttSigList = [0] * (max(classList)+1)
         for classElem in classList:
             longestLenList[classElem] = max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem])
-            avgAttSigList[classElem] = torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device)
+            # longestLenList[-1] is the LAST class's entry, which is still 0 for
+            # every class but the last -> zeros(1, 0, F) and a shape error on the
+            # first accumulate. Must index the current class.
+            avgAttSigList[classElem] = torch.zeros(1, longestLenList[classElem], batchInput.shape[-1], device=device)
             # longestLenList.append(max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem]))
             # avgAttSigList.append(torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device))
 
@@ -231,7 +234,13 @@ def getPreds_CNN(loader,\
         
         if remoteAtt:
             # print(batchInput.shape, attSig.shape)
-            attSig = getAdvMIMO(batchInput[:, inputLen:, :], attSig, device, nTX)
+            # GAIL/BC still hold the full sequence here, so drop the observation
+            # window. The gradient attacks were already truncated at the top of
+            # the loop -- slicing again would double-truncate.
+            if attType == 'GAIL' or attType == 'BC':
+                attSig = getAdvMIMO(batchInput[:, inputLen:, :], attSig, device, nTX)
+            else:
+                attSig = getAdvMIMO(batchInput, attSig, device, nTX)
             if modelWin and dataWin:
                 LTF = torch.ones(batchInput.shape, device=device)
                 attSigNorm = attAmpRatio *\
@@ -279,7 +288,18 @@ def getPreds_CNN(loader,\
             # print(batchInput.shape, LTF.shape, attSigNorm.shape)
             # print(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5])
             # print(LA.norm(attSigNorm.view(batchInput.shape[0], -1), dim=1)[:5])
-            batchInput[:, inputLen:, :] = torch.mul(batchInput[:, inputLen:, :], (LTF+attSigNorm))
+            # Must be out-of-place: getFGM() sets requires_grad on batchInput,
+            # and writing in-place into a view of a leaf variable that requires
+            # grad is an autograd error. GAIL/BC leave the first inputLen
+            # observation samples unperturbed; the gradient attacks were already
+            # truncated at the top of the loop, so they scale the whole tensor
+            # (matching utilities.py:423).
+            if attType == 'GAIL' or attType == 'BC':
+                batchInput = torch.cat(
+                    [batchInput[:, :inputLen, :],
+                     torch.mul(batchInput[:, inputLen:, :], (LTF+attSigNorm))], dim=1)
+            else:
+                batchInput = torch.mul(batchInput, (LTF+attSigNorm))
 
         else: # only supports modelWin=dataWin=False
             inputFlatten = batchInput.view(batchInput.shape[0], -1)
