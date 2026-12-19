@@ -105,12 +105,12 @@ def getFGM(batchInput, batchLabel, model):
     return attSig
 
 def getAdvMIMO(batchInput, attSig, device, nTX=1):
-    if nTX == 1:
-        nRX = 3
-        nSubC = 30
-    else:
-        nRX = 2
-        nSubC = 26
+    # antenna geometry from the feature size: TAR has 30 subcarriers, RUAR 26
+    # (their multiples never coincide), so this also covers RUAR antenna subsets
+    nFeat = batchInput.shape[-1]
+    nSubC = 30 if nFeat % 30 == 0 else 26
+    nRX = nFeat // (nTX * nSubC)
+    assert nTX * nRX * nSubC == nFeat, 'cannot infer antenna geometry'
 
     # print(batchInput.shape, attSig.shape, nRX, nSubC)
 
@@ -165,8 +165,12 @@ def getAcc(loader,\
         surroLoader=None,\
         pca_components=None,\
         pca_mean=None,\
-        pca_len=None):
-    
+        pca_len=None,\
+        targetClassMap=None,\
+        surroClassMap=None,\
+        surroClf=None,\
+        psrMode='coef'):
+
     # get accuracy from predictions
     pred_l,label_l = getPreds(loader,\
                             modelTarget,\
@@ -181,11 +185,15 @@ def getAcc(loader,\
                             seqLen=seqLen,\
                             inputLen=inputLen,\
                             slideLen=slideLen,\
-                            nTX=1,\
+                            nTX=nTX,\
                             surroLoader=surroLoader,\
                             pca_components=None,\
                             pca_mean=None,\
-                            pca_len=None)
+                            pca_len=None,\
+                            targetClassMap=targetClassMap,\
+                            surroClassMap=surroClassMap,\
+                            surroClf=surroClf,\
+                            psrMode=psrMode)
 
     correct = 0.
     for pred, label in zip(pred_l,label_l):
@@ -212,14 +220,45 @@ def getPreds(loader,\
             surroLoader=None,           
             pca_components=None,
             pca_mean=None,
-            pca_len=None):
-    
+            pca_len=None,
+            targetClassMap=None,
+            surroClassMap=None,
+            surroClf=None,
+            psrMode='coef'):
+    # psrMode (remote attack, modelWin=False): 'coef' scales the multiplicative
+    # coefficient to the PSR (original); 'realized' scales the change it makes to
+    # the CSI, ||x*c|| = PSR*||x||, so PSR is the actual perturbation power for any
+    # MIMO size (with one RX antenna c = a/x, and 'coef' spends its budget on fades)
+    # targetClassMap: target output index -> dataset label, for a target trained
+    # on a subset of the activities (labels stay in the full dataset label space)
+    # surroClassMap: same for a surrogate trained on a subset. Samples of an
+    # activity the surrogate never saw are attacked using the surrogate's own
+    # prediction (surroClf, the surrogate classifier). For GAIL, modelSurro is
+    # then a dict {dataset label: policy} over the surrogate's activities.
+
     # get predictions from network
     dSampRatio = int(dSampSurro/dSampTarget)
     device = modelTarget.device
     modelTarget.eval()
     pred_l  = []
     label_l = []
+
+    if surroClassMap is not None:
+        # univFGM: surroLoader must hold only the surrogate's activities
+        assert attType in ('random', 'whiteFGM', 'blackFGM', 'WiCAM', 'GAIL', 'univFGM', 'BC', 'cw'),\
+            attType + ' does not support a surrogate trained on an activity subset'
+        if surroClf is None:
+            surroClf = modelSurro
+
+    def getSurroLabel(x, label):
+        # label in the surrogate's class space
+        wasTraining = surroClf.training
+        surroClf.eval()
+        with torch.no_grad():
+            predSurro = surroClf(x).max(dim=1).indices.tolist()
+        surroClf.train(wasTraining)
+        return torch.tensor([surroClassMap.index(l) if l in surroClassMap else p\
+                             for l, p in zip(label.tolist(), predSurro)], device=device)
 
     if attType == 'whiteFGM':
         modelTarget.train()
@@ -242,7 +281,8 @@ def getPreds(loader,\
         avgAttSigList = [0] * (max(classList)+1)
         for classElem in classList:
             longestLenList[classElem] = max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem])
-            avgAttSigList[classElem] = torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device)
+            # index the current class: [-1] is only right when the loader holds one class
+            avgAttSigList[classElem] = torch.zeros(1, longestLenList[classElem], batchInput.shape[-1], device=device)
             # longestLenList.append(max([lenList[i] for i in range(len(lenList)) if labelList[i] == classElem]))
             # avgAttSigList.append(torch.zeros(1, longestLenList[-1], batchInput.shape[-1], device=device))
 
@@ -256,7 +296,12 @@ def getPreds(loader,\
                 batchInput.shape[1]).view(batchInput.shape)
 
             batchLabel = batchLabel.to(device)
-            attSigBatch = getFGM(batchInput, batchLabel, modelSurro)
+            if surroClassMap is not None:
+                surroLabel = torch.tensor([surroClassMap.index(l) for l in batchLabel.tolist()],\
+                                          device=device)
+            else:
+                surroLabel = batchLabel
+            attSigBatch = getFGM(batchInput, surroLabel, modelSurro)
             for attSig, label in zip(attSigBatch, batchLabel):
                 attSigResam = torch.from_numpy(signal.resample_poly(attSig.cpu(),\
                                                 longestLenList[label.item()],\
@@ -268,25 +313,39 @@ def getPreds(loader,\
                 avgAttSigList[label.item()] += attSigNorm
     
     elif attType == 'cw':
-        longestLen_all = 0
-        for batch in surroLoader:
-            batchInput, batchLabel = batch
-            batchInput = torch.from_numpy(signal.resample_poly(\
-                batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
-            batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
-            batchInput = (torch.div(batchInputFlatten,\
-                LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
-                batchInput.shape[1]).view(batchInput.shape)
+        if surroClassMap is not None:
+            # subset surrogate: one perturbation per surrogate activity, fit on that
+            # activity's attacker data (labels in the surrogate's class space)
+            cwLoaders = {}
+            for batchInput, batchLabel in surroLoader:
+                cwLoaders.setdefault(batchLabel.item(), []).append(\
+                    (batchInput, torch.tensor([surroClassMap.index(batchLabel.item())])))
+        else:
+            cwLoaders = {None: surroLoader}
 
-            longestLen_all = max(longestLen_all, batchInput.size(1))
+        attSig_longDict = {}
+        longestLenDict = {}
+        for cwKey, cwLoader in cwLoaders.items():
+            longestLen_all = 0
+            for batch in cwLoader:
+                batchInput, batchLabel = batch
+                batchInput = torch.from_numpy(signal.resample_poly(\
+                    batchInput.cpu(), 1, dSampRatio, axis=1)).to(device)
+                batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
+                batchInput = (torch.div(batchInputFlatten,\
+                    LA.norm(batchInputFlatten, dim=1).unsqueeze(1)) *\
+                    batchInput.shape[1]).view(batchInput.shape)
 
-        delta_m, _ = untargeted_multiplicative_uap_1T90(
-            modelSurro, surroLoader, device="cuda", longestlen = longestLen_all,
-            eta=1e-2, tau_ASR=0.9, tau_PSR=attAmpRatio,
-            sigma=1.0, c_lower=1e-3, c_upper=1, 
-            max_outer_loops=10, inner_epochs=5, dSampRatio=dSampRatio
-        )
-        attSig_long = torch.ones_like(delta_m) - delta_m
+                longestLen_all = max(longestLen_all, batchInput.size(1))
+
+            delta_m, _ = untargeted_multiplicative_uap_1T90(
+                modelSurro, cwLoader, device="cuda", longestlen = longestLen_all,
+                eta=1e-2, tau_ASR=0.9, tau_PSR=attAmpRatio,
+                c_lower=1e-3, c_upper=1, 
+                max_outer_loops=10, inner_epochs=5, dSampRatio=dSampRatio
+            )
+            attSig_longDict[cwKey] = torch.ones_like(delta_m) - delta_m
+            longestLenDict[cwKey] = longestLen_all
 
 
     tsLoader = loader
@@ -316,32 +375,50 @@ def getPreds(loader,\
         if attType == 'random':
             attSig = torch.randn(batchInput.shape, device=device)
         elif attType == 'whiteFGM':
-            attSig = getFGM(batchInput, batchLabel, modelTarget)
-        elif attType == 'blackFGM':
-            attSig = getFGM(batchInput, batchLabel, modelSurro)
-        elif attType == 'WiCAM':
-            attSig = getFGM(batchInput, batchLabel, modelSurro)
-            max_abs = attSig.abs().amax(dim=(1, 2), keepdim=True)
-            threshold = 0.4 * max_abs
-            attSig = torch.where(attSig.abs() < threshold, torch.zeros_like(attSig), attSig)
+            if targetClassMap is not None:
+                targetLabel = torch.tensor([targetClassMap.index(l) for l in batchLabel.tolist()],\
+                                           device=device)
+            else:
+                targetLabel = batchLabel
+            attSig = getFGM(batchInput, targetLabel, modelTarget)
+        elif attType == 'blackFGM' or attType == 'WiCAM':
+            if surroClassMap is not None:
+                surroLabel = getSurroLabel(batchInput, batchLabel)
+            else:
+                surroLabel = batchLabel
+            attSig = getFGM(batchInput, surroLabel, modelSurro)
+            if attType == 'WiCAM':
+                max_abs = attSig.abs().amax(dim=(1, 2), keepdim=True)
+                threshold = 0.4 * max_abs
+                attSig = torch.where(attSig.abs() < threshold, torch.zeros_like(attSig), attSig)
             # print('attSig', attSig.shape, torch.max(torch.abs(attSig.view(batchInput.shape[0], -1)), dim=1))
             
         elif attType == 'univFGM':
+            if surroClassMap is not None:
+                # perturbation of the activity the surrogate assigns this sample to
+                univLabel = surroClassMap[getSurroLabel(batchInput, batchLabel).item()]
+            else:
+                univLabel = batchLabel.item()
             attSig = torch.from_numpy(\
                 signal.resample_poly(\
-                avgAttSigList[batchLabel.item()].cpu(),\
+                avgAttSigList[univLabel].cpu(),\
                 batchInput.size(1),\
-                longestLenList[batchLabel.item()],\
+                longestLenList[univLabel],\
                 axis=1)).to(device)
             # print(attSig.shape, batchInput.shape)
             # should be checked if it can handle batchSize > 1
 
         elif attType == 'cw':
+            if surroClassMap is not None:
+                # perturbation of the activity the surrogate assigns this sample to
+                cwKey = surroClassMap[getSurroLabel(batchInput, batchLabel).item()]
+            else:
+                cwKey = None
             attSig = torch.from_numpy(\
                 signal.resample_poly(\
-                attSig_long.cpu(),\
+                attSig_longDict[cwKey].cpu(),\
                 batchInput.size(1),\
-                longestLen_all,\
+                longestLenDict[cwKey],\
                 axis=1)).to(device)
 
         elif attType == 'BC':
@@ -359,7 +436,12 @@ def getPreds(loader,\
         elif attType == 'GAIL':
             obsData = torch.squeeze(torch.cat([batchInput[:, i:(i + batchInput.shape[1] - inputLen), :]\
                         for i in range(inputLen)], dim=2))
-            attSig = torch.unsqueeze(modelSurro(obsData), 0)
+            if surroClassMap is not None:
+                # policy of the activity the surrogate assigns this sample to
+                surroLabel = getSurroLabel(batchInput[:, inputLen:, :], batchLabel)
+                attSig = torch.unsqueeze(modelSurro[surroClassMap[surroLabel.item()]](obsData), 0)
+            else:
+                attSig = torch.unsqueeze(modelSurro(obsData), 0)
             # print(batchInput.shape, obsData.shape, attSig.shape)
             batchInput = batchInput[:, inputLen:, :]
             batchInputFlatten = batchInput.view(batchInput.shape[0], -1)
@@ -416,6 +498,12 @@ def getPreds(loader,\
                     attSigNorm = attAmpRatio *\
                         LA.norm(LTF.view(batchInput.shape[0], -1)) *\
                         torch.div(attSig, LA.norm(attSig.view(batchInput.shape[0], -1)))
+                if psrMode == 'realized':
+                    # keep each attack's shape (incl. GAIL/BC's causal profile),
+                    # rescale so the realized perturbation has the nominal PSR
+                    attSigNorm = attSigNorm * attAmpRatio *\
+                        LA.norm(batchInput.view(batchInput.shape[0], -1)) /\
+                        (LA.norm((batchInput * attSigNorm).view(batchInput.shape[0], -1)) + 1e-12)
                 # print(batchInput.shape, attSig.shape, attSigNorm.shape)
             # print(batchInput.shape, LA.norm(batchInput.view(batchInput.shape[0], -1), dim=1)[:5])
             # print(LA.norm(LTF.view(batchInput.shape[0], -1), dim=1)[:5])
@@ -442,7 +530,10 @@ def getPreds(loader,\
 
         # print(batchInput.shape, LA.norm(batchInput[0, :, :].view(batchInput[0, :, :].shape[0], -1)))            
         outputs = modelTarget(batchInput)
-        pred_l.extend(outputs.detach().max(dim=1).indices.cpu().tolist())
+        preds = outputs.detach().max(dim=1).indices.cpu().tolist()
+        if targetClassMap is not None:
+            preds = [targetClassMap[p] for p in preds]
+        pred_l.extend(preds)
         label_l.extend(batchLabel.cpu().tolist())
 
     return pred_l, label_l
@@ -698,7 +789,7 @@ def untargeted_multiplicative_uap_1T90(
     eta=1e-2,
     tau_ASR=0.90,
     tau_PSR=0.05,
-    sigma=1.0,
+    sigma=None,              # tanh box (0, sigma); None: each sample's own range
     c_lower=1e-3,
     c_upper=1e3,
     xi=0.0,
@@ -770,15 +861,35 @@ def untargeted_multiplicative_uap_1T90(
 
             x_mul = x * delta_m                        # (1, L, 90)
 
+            # standard UAP: only extend the perturbation for samples it doesn't
+            # fool yet
+            with torch.no_grad():
+                model.eval()
+                if model(x_mul).argmax(dim=1).item() != y.item():
+                    continue
+
+            # tanh box for the change of variables (Eq. 12). A fixed (0, 1) box puts
+            # most normalized CSI (signed, mostly > 1) on the clamp where tanh is
+            # saturated, so no gradient reaches w and the result ignores the model:
+            # by default span the sample's own range with a margin instead.
+            if sigma is None:
+                xMin, xMax = x_mul.min().item(), x_mul.max().item()
+                boxLo = xMin - 0.5 * (xMax - xMin)
+                boxHi = xMax + 0.5 * (xMax - xMin)
+            else:
+                boxLo, boxHi = 0.0, sigma
+            def toBox(w):
+                return boxLo + (boxHi - boxLo) * 0.5 * (torch.tanh(w) + 1.0)
+
             # inverse-tanh init for w (Eq. 12)
             eps = 1e-6
-            z = torch.clamp((2.0 * x_mul / sigma) - 1.0, -1 + eps, 1 - eps)
+            z = torch.clamp(2.0 * (x_mul - boxLo) / (boxHi - boxLo) - 1.0, -1 + eps, 1 - eps)
             w = torch.atanh(z).detach().clone().requires_grad_(True)
 
             c_lo, c_hi, c = c_lower, c_upper, c_lower
 
             for _ in range(inner_epochs):
-                x_prime = sigma * 0.5 * (torch.tanh(w) + 1.0)  # (1, L, 90)
+                x_prime = toBox(w)                      # (1, L, 90)
                 delta = x_prime - x_mul
 
                 model.train()
@@ -793,7 +904,7 @@ def untargeted_multiplicative_uap_1T90(
                     w -= eta * w.grad
 
                 with torch.no_grad():
-                    x_tmp = sigma * 0.5 * (torch.tanh(w) + 1.0)
+                    x_tmp = toBox(w)
                     model.train()
                     Lu_now = untargeted_cw_loss(model(x_tmp), y)
 
@@ -804,7 +915,7 @@ def untargeted_multiplicative_uap_1T90(
                 c = 0.5 * (c_hi + c_lo)
 
             with torch.no_grad():
-                x_prime = sigma * 0.5 * (torch.tanh(w) + 1.0)
+                x_prime = toBox(w)
                 delta = x_prime - x_mul
 
                 # PSR clamp: PSR = ||δ||_2 / ||x||_2
@@ -813,8 +924,11 @@ def untargeted_multiplicative_uap_1T90(
                 if psr.item() > tau_PSR:
                     delta *= (tau_PSR / psr)
 
-                # δ_m ← (x + δ)/x ; clamp
-                delta_m = ((x_mul + delta) / (x_mul + 1e-12)).mean(dim=0, keepdim=True)
+                # compose with the current universal perturbation:
+                # δ_m ← δ_m · (x·δ_m + δ)/(x·δ_m) ; clamp
+                # (replacing δ_m with (x·δ_m + δ)/(x·δ_m) dropped what earlier
+                # samples contributed, leaving only the last sample's update)
+                delta_m = delta_m * (x_mul + delta) / (x_mul + 1e-12)
                 delta_m = delta_m.clamp(delta_m_min, delta_m_max)
 
     return delta_m.detach(), hist

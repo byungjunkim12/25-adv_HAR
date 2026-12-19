@@ -40,6 +40,8 @@ def main():
     surro = inputJson["surro"]
     targetType = inputJson["targetType"]
     fromInit = inputJson["fromInit"]
+    # optional: read derived features, e.g. "_ratio" -> dS_8_LOS_ratio/
+    dataSuffix = inputJson.get("dataSuffix", "")
     
     inputJsonFile.close()
 
@@ -66,11 +68,11 @@ def main():
         dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/"
     elif dataType == 'JAR':
         if surro:
-            trDataPath = dataPath + "dS_" + str(dSamp) + "_LOS/"
-            tsDataPath = dataPath + "dS_" + str(dSamp) + "_NLOS/"
+            trDataPath = dataPath + "dS_" + str(dSamp) + "_LOS" + dataSuffix + "/"
+            tsDataPath = dataPath + "dS_" + str(dSamp) + "_NLOS" + dataSuffix + "/"
         else:
-            trDataPath = dataPath + "dS_" + str(dSamp) + "_NLOS/"
-            tsDataPath = dataPath + "dS_" + str(dSamp) + "_LOS/"
+            trDataPath = dataPath + "dS_" + str(dSamp) + "_NLOS" + dataSuffix + "/"
+            tsDataPath = dataPath + "dS_" + str(dSamp) + "_LOS" + dataSuffix + "/"
 
             
     trDataDict = {file:[] for file in activities}
@@ -100,6 +102,13 @@ def main():
                 torch.ones(len(tsDataDict[activity]['input']), dtype=int, device=device)
             
         print(activity+":", len(trDataDict[activity]['input']), len(tsDataDict[activity]['input']))
+    if dataSuffix:
+        # derived features (e.g. CSI ratio) can be wider than nRX*nSubC: size the
+        # model from the data (treated as more "links" of nSubC each)
+        nFeat = trDataDict[activities[0]]['input'][0].shape[-1]
+        assert nFeat % nSubC == 0, 'feature width must be a multiple of nSubC'
+        nRX = nFeat // nSubC
+        print('features per time step:', nFeat)
     if modelWin:
         padLen = 0
     else:
@@ -162,6 +171,7 @@ def main():
         modelName = dataType + '_surro_' + targetType + "_dS_" + str(dSamp) + "_LOS"
     else:
         modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp) + "_NLOS"
+    modelName = modelName + dataSuffix
     HARNetSavePath = './model/LSTM/' + modelName + ".cpkt"
 
     if modelWin:

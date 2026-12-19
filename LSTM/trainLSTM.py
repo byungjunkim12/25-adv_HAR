@@ -2,6 +2,7 @@ import argparse
 import random
 import json
 import sys
+import os
 
 import numpy as np
 import torch
@@ -39,7 +40,18 @@ def main():
     surro = inputJson["surro"]
     targetType = inputJson["targetType"]
     fromInit = inputJson["fromInit"]
-    
+    # optional: train on a subset of the dataset's activities (labels 0..k-1
+    # follow this list's order)
+    actSubset = inputJson.get("activities")
+    # optional (RUAR): use only the first nTXUse TX and nRXUse RX antennas, or the
+    # antennas listed in txIdx / rxIdx
+    nTXUse = inputJson.get("nTXUse")
+    nRXUse = inputJson.get("nRXUse")
+    txIdx = inputJson.get("txIdx")
+    # optional (TAR, RUAR): read derived features, e.g. "_ratio" -> dS_20_pad_5_ratio/
+    dataSuffix = inputJson.get("dataSuffix", "")
+    rxIdx = inputJson.get("rxIdx")
+
     inputJsonFile.close()
         
     if dataType == "TAR":
@@ -87,18 +99,39 @@ def main():
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
         modelWin = False
 
+    # RUAR samples are time x nTX x nRX x subC
+    antIdxGiven = txIdx is not None or rxIdx is not None
+    antSubset = nTXUse is not None or nRXUse is not None or antIdxGiven
+    if antSubset:
+        assert dataType == 'RUAR', 'antenna subsets need per-antenna data (RUAR)'
+        nTX = nTXUse if nTXUse is not None else nTX
+        nRX = nRXUse if nRXUse is not None else nRX
+        txIdx = txIdx if txIdx is not None else list(range(nTX))
+        rxIdx = rxIdx if rxIdx is not None else list(range(nRX))
+        nTX, nRX = len(txIdx), len(rxIdx)
+    def sliceAnt(data):
+        # keep the chosen antennas, flattened to time x (nTX*nRX*subC) in the
+        # same TX-major order as the full array
+        if not antSubset:
+            return data
+        return data[:, txIdx][:, :, rxIdx].reshape(data.shape[0], -1)
+
+    if actSubset is not None:
+        assert set(actSubset) <= set(activities), "unknown activity in 'activities'"
+        activities = actSubset
 
     print('TrainLSTM, json:', inputJsonFileName, 'device:', device)
+    print('Activities:', activities)
     # load windowed data from csv file
     dataPath = dataPathBase + "HAR_" + dataType + "/"
     if dataType == "TAR":
-        dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/" 
+        dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + dataSuffix + "/" 
     elif dataType == 'JAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/"
     elif dataType == 'SDAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/" 
     elif dataType == 'RUAR':
-        dataPath = dataPath + "dS_" + str(dSamp) + "/" 
+        dataPath = dataPath + "dS_" + str(dSamp) + dataSuffix + "/" 
 
     dataDict = {file:[] for file in activities}
     dataDict_att = {file:[] for file in activities}
@@ -110,6 +143,7 @@ def main():
 
         xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
         for dataInd, data in enumerate(xxLoadNP):
+            data = sliceAnt(data)
             dataSlide = []
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
@@ -127,8 +161,11 @@ def main():
                 torch.ones(len(dataDict[activity]['input']), dtype=int, device=device)
 
 
-        xxLoadNP_att = np.load(dataPath + "xx_" + activity + "_001.npy", allow_pickle=True)
+        # attack-augmented data only exists for some datasets (e.g., RUAR)
+        attPath = dataPath + "xx_" + activity + "_001.npy"
+        xxLoadNP_att = np.load(attPath, allow_pickle=True) if os.path.exists(attPath) else []
         for dataInd, data in enumerate(xxLoadNP_att):
+            data = sliceAnt(data)
             dataSlide = []
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
@@ -147,8 +184,10 @@ def main():
             # dataDict_att[activity]['label'] = actIdx*\
             #     torch.ones(len(dataDict_att[activity]['input']), dtype=int, device=device)
 
-        xxLoadNP_att2 = np.load(dataPath + "xx_" + activity + "_20.npy", allow_pickle=True)
+        attPath2 = dataPath + "xx_" + activity + "_20.npy"
+        xxLoadNP_att2 = np.load(attPath2, allow_pickle=True) if os.path.exists(attPath2) else []
         for dataInd, data in enumerate(xxLoadNP_att2):
+            data = sliceAnt(data)
             dataSlide = []
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
@@ -170,6 +209,14 @@ def main():
 
         print(activity+":", len(dataDict[activity]['input']), \
             'longest:', longestLen, 'shortest:', shortestLen)
+
+    if dataSuffix:
+        # derived features (e.g. CSI ratio) can be wider than nTX*nRX*nSubC: size
+        # the model from the data (treated as more "links" of nSubC each)
+        nFeat = dataDict[activities[0]]['input'][0].shape[-1]
+        assert nFeat % (nTX * nSubC) == 0, 'feature width must be a multiple of nTX*nSubC'
+        nRX = nFeat // (nTX * nSubC)
+        print('features per time step:', nFeat)
         
     if modelWin:
         padLen = 0
@@ -270,12 +317,15 @@ def main():
                 if actIndex == 0:
                     surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
                                 44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
+                    # the split is shared by all activities, so bound it by the
+                    # shortest one (not whichever activity happens to be first)
+                    nSplitData = min(len(dataDict[act]['input']) for act in activities)
                     if surro:
-                        trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                        tsDataList = list(set(range(len(dataset))) - set(trDataList))
+                        trDataList = list(set(range(nSplitData)).intersection(set(surroTrList)))
+                        tsDataList = list(set(range(nSplitData)) - set(trDataList))
                     else:
-                        tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                        trDataList = list(set(range(len(dataset))) - set(tsDataList))
+                        tsDataList = list(set(range(nSplitData)).intersection(set(surroTrList)))
+                        trDataList = list(set(range(nSplitData)) - set(tsDataList))
 
         elif dataType == "RUAR":
             if modelWin:
@@ -337,6 +387,15 @@ def main():
         modelName = dataType + '_surro_' + targetType + "_dS_" + str(dSamp)
     else:
         modelName = dataType + "_target_" + targetType + "_dS_" + str(dSamp)
+    if actSubset is not None:
+        # modelSuffix tells apart models trained on different subsets of equal size
+        modelName = modelName + inputJson.get("modelSuffix", '_' + str(len(activities)) + 'act')
+    if antSubset:
+        modelName = modelName + '_' + str(nTX) + 'x' + str(nRX)
+        if antIdxGiven:
+            # e.g. _1x1_t1r0: which TX / RX antennas were used
+            modelName = modelName + '_t' + ''.join(map(str, txIdx)) + 'r' + ''.join(map(str, rxIdx))
+    modelName = modelName + dataSuffix
 
     # if dataWin:
     #     modelName = modelName + '_win_Bi'

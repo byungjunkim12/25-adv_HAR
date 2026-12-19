@@ -55,6 +55,10 @@ def rescale_and_linesearch(
     L_old = L().detach()
 
     beta = torch.sqrt((2 * max_kl) / torch.dot(s, Hs))
+    # a non-finite step (e.g. s^T H s <= 0) would put NaNs into the policy
+    if not torch.isfinite(beta) or not torch.isfinite(s).all():
+        print("Non-finite TRPO step, skipped!", end=' ')
+        return old_params
 
     for _ in range(max_iter):
         new_params = old_params + beta * s
@@ -62,9 +66,13 @@ def rescale_and_linesearch(
         # print('b:{0:.5f}, s:{1:.6f}, L_old:{2:.5f}'.format(beta.item(), torch.mean(s).item(), L().detach().item()), end=' ')
         # print('L_old:{0:.5f}'.format(L().detach().item()), end=' ') 
         set_params(pi, new_params)
-        kld_new = kld().detach()
-
-        L_new = L().detach()
+        try:
+            kld_new = kld().detach()
+            L_new = L().detach()
+        except ValueError:
+            # trial step gives a non-finite policy output: reject it like any other
+            beta *= 0.5
+            continue
 
         actual_improv = L_new - L_old
         approx_improv = torch.dot(g, beta * s)
@@ -89,4 +97,6 @@ def rescale_and_linesearch(
     # print(' ')
 
     print("The line search was failed!", g.shape)
+    # don't leave pi at the last (rejected) trial parameters
+    set_params(pi, old_params)
     return old_params

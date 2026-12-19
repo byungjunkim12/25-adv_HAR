@@ -41,6 +41,8 @@ def main():
     inputLen = inputJson["inputLen"]
     surro = inputJson["surro"]
     fromInit = inputJson["fromInit"]
+    # optional: activities the surrogate was trained on (its label order)
+    surroActs = inputJson.get("surroActs")
     # dataWin = inputJson["dataWin"]
     # modelWin = inputJson["modelWin"]
     # targetType = inputJson["targetType"]
@@ -50,6 +52,7 @@ def main():
     if dataType == 'JAR':
         fs = 320
         nSubC = 30
+        nTX = 1
         nRX = 3
         
         activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
@@ -57,13 +60,14 @@ def main():
     elif dataType == "TAR":
         fs = 1000 // dSamp
         nSubC = 30
+        nTX = 1
         nRX = 3
-        padLen = 0
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
 
     elif dataType == "SDAR":
         fs = 100 // dSamp
         nSubC = 52
+        nTX = 1
         nRX = 2
         # padLen = 0
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
@@ -78,7 +82,10 @@ def main():
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
         modelWin = False
 
-
+    # labels (and the imitated FGM) live in the surrogate's class space
+    if surroActs is not None:
+        assert set(surroActs) <= set(activities), 'unknown activity in surroActs'
+        activities = surroActs
 
     print('Train BC, json:', inputJsonFileName, 'device:', device)
     # load windowed data from csv file
@@ -276,6 +283,9 @@ def main():
         LSTMName = "LSTM"
 
     modelName = dataType + '_BC_' + LSTMName + "_dS_" + str(dSamp) + "_iL_" + str(inputLen) + "_NLOS"
+    if surroActs is not None:
+        # modelSuffix tells apart surrogates trained on different subsets of equal size
+        modelName = modelName + inputJson.get("modelSuffix", '_' + str(len(surroActs)) + 'act')
     HARNetBCSavePath = './model/BC/' + modelName + ".cpkt"
     HARNetBC = LSTMNet_BC(input_size=nTX*nRX*nSubC,\
                             output_size=nTX*nRX*nSubC,\

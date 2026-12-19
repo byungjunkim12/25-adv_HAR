@@ -1,0 +1,22 @@
+{
+    "dataPathBase": "./data_subset/",
+    "dataType": "TAR",
+    "surroModelName": "TAR_surro_BiLSTM_dS_20_4act_graw",
+    "dSamp": 20,
+    "padLen": 5,
+    "biDir": true,
+    "nHidden": 200,
+    "batchSize": 1,
+    "learningRate": 2e-05,
+    "surro": false,
+    "inputLen": 5,
+    "targetType": "def",
+    "surroActs": [
+        "bed",
+        "run",
+        "sitdown",
+        "standup"
+    ],
+    "fromInit": true,
+    "modelSuffix": "_4act_graw"
+}

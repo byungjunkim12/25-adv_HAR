@@ -42,24 +42,35 @@ def main():
     trainActs = inputJson["trainActs"]
     fromInit = inputJson["fromInit"]
     trainConfig = inputJson["trainConfig"]
+    # optional: activities the surrogate was trained on (its label order)
+    surroActs = inputJson.get("surroActs")
+    # optional (RUAR): use only the first nTXUse TX and nRXUse RX antennas, or the
+    # antennas listed in txIdx / rxIdx
+    nTXUse = inputJson.get("nTXUse")
+    nRXUse = inputJson.get("nRXUse")
+    txIdx = inputJson.get("txIdx")
+    rxIdx = inputJson.get("rxIdx")
     inputJsonFile.close()
     
     dataType = targetModelName.split('_')[0]
     if dataType == 'TAR':
         fs = 1000 // dSamp
         nSubC = 30
+        nTX = 1
         nRX = 3
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
         # inputWin = not(modelWin)
     elif dataType == 'JAR':
         fs = 320
         nSubC = 30
+        nTX = 1
         nRX = 3
         activities = ['still', 'fall', 'walk', 'turn', 'sitstand', 'pickup']
         # padLen = 0
     elif dataType == 'SDAR':
         fs = 320
         nSubC = 52
+        nTX = 1
         nRX = 2
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
     elif dataType == 'RUAR':
@@ -70,6 +81,29 @@ def main():
         activities = ['run', 'sitstand', 'still', 'turn', 'walk']
 
         # padLen = 0
+
+    # labels (and the expert FGM) live in the surrogate's class space
+    if surroActs is not None:
+        assert set(surroActs) <= set(activities), 'unknown activity in surroActs'
+        assert set(trainActs) <= set(surroActs), 'trainActs must be surrogate activities'
+        activities = surroActs
+
+    # RUAR samples are time x nTX x nRX x subC
+    antIdxGiven = txIdx is not None or rxIdx is not None
+    antSubset = nTXUse is not None or nRXUse is not None or antIdxGiven
+    if antSubset:
+        assert dataType == 'RUAR', 'antenna subsets need per-antenna data (RUAR)'
+        nTX = nTXUse if nTXUse is not None else nTX
+        nRX = nRXUse if nRXUse is not None else nRX
+        txIdx = txIdx if txIdx is not None else list(range(nTX))
+        rxIdx = rxIdx if rxIdx is not None else list(range(nRX))
+        nTX, nRX = len(txIdx), len(rxIdx)
+    def sliceAnt(data):
+        # keep the chosen antennas, flattened to time x (nTX*nRX*subC) in the
+        # same TX-major order as the full array
+        if not antSubset:
+            return data
+        return data[:, txIdx][:, :, rxIdx].reshape(data.shape[0], -1)
 
     bidirSurro = (surroModelName.split('_')[2] == 'BiLSTM')
     bidirTarget = (targetModelName.split('_')[2] == 'BiLSTM')
@@ -126,6 +160,7 @@ def main():
 
         xxLoadNP = np.load(dataPath + "xx_" + activity + ".npy", allow_pickle=True)
         for data in xxLoadNP:
+            data = sliceAnt(data)
             if data.shape[0] > longestLen:
                 longestLen = data.shape[0]
             if data.shape[0] < shortestLen:

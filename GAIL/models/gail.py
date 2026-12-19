@@ -81,6 +81,12 @@ class varGAIL(Module):
         opt_d_LR = self.train_config["opt_d_LR"]
         normalize_advantage = self.train_config["normalize_advantage"]
         expFGM_amp_ratio = self.train_config["expFGM_amp_ratio"]
+        evalEvery = self.train_config.get("evalEvery", 1)
+        # PSR scaling of the remote attack when evaluating / selecting checkpoints:
+        # 'coef' (original) or 'realized' (see getPreds)
+        psrMode = self.train_config.get("psrMode", "coef")
+        # bounds on the policy log_std (the entropy gradient grows like 1/std**2)
+        logStdMin, logStdMax = self.train_config.get("logStdRange", [-10.0, 5.0])
 
         opt_d = torch.optim.Adam(self.d.parameters(), lr=opt_d_LR)
 
@@ -113,7 +119,7 @@ class varGAIL(Module):
                                     inputLen=self.inputLen,\
                                     attAmpRatio=attAmpRatio,\
                                     attType='whiteFGM',\
-                                    nTX=self.nTX)
+                                    nTX=self.nTX, psrMode=psrMode)
             accAmpTrExp = getAcc(trExpLoader,\
                                     HARTargetNet,\
                                     HARTargetNet,\
@@ -123,7 +129,7 @@ class varGAIL(Module):
                                     inputLen=self.inputLen,\
                                     attAmpRatio=attAmpRatio,\
                                     attType='whiteFGM',\
-                                    nTX=self.nTX)
+                                    nTX=self.nTX, psrMode=psrMode)
             accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                         (nDataTrAgent + nDataTrExp)
 
@@ -148,7 +154,7 @@ class varGAIL(Module):
                                     attAmpRatio=attAmpRatio,\
                                     attType='random',\
                                     inputLen=self.inputLen,\
-                                    nTX=self.nTX)
+                                    nTX=self.nTX, psrMode=psrMode)
             accAmpTrExp = getAcc(trExpLoader,\
                                     HARTargetNet,\
                                     HARTargetNet,\
@@ -158,7 +164,7 @@ class varGAIL(Module):
                                     attAmpRatio=attAmpRatio,\
                                     attType='random',\
                                     inputLen=self.inputLen,\
-                                    nTX=self.nTX)
+                                    nTX=self.nTX, psrMode=psrMode)
             accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                         (nDataTrAgent + nDataTrExp)
 
@@ -184,7 +190,7 @@ class varGAIL(Module):
                 attAmpRatio=attAmpRatio,\
                 attType='GAIL',\
                 inputLen=self.inputLen,\
-                nTX=self.nTX)
+                nTX=self.nTX, psrMode=psrMode)
             accAmpTrExp = getAcc(trExpLoader,\
                 HARTargetNet,\
                 self.act,\
@@ -194,7 +200,7 @@ class varGAIL(Module):
                 attAmpRatio=attAmpRatio,\
                 attType='GAIL',\
                 inputLen=self.inputLen,\
-                nTX=self.nTX)
+                nTX=self.nTX, psrMode=psrMode)
             accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                         (nDataTrAgent + nDataTrExp)
             accAmpTrList[attAmpIndex] = accAmpTr
@@ -358,7 +364,13 @@ class varGAIL(Module):
 
                 self.pi.train()
                 old_params = get_flat_params(self.pi).detach()
-                old_distb = self.pi(obsData)
+                try:
+                    old_distb = self.pi(obsData)
+                except ValueError:
+                    ls = self.pi.log_std.detach()
+                    print('invalid policy, log_std min/max/nan:', ls.min().item(),\
+                          ls.max().item(), torch.isnan(ls).sum().item())
+                    raise
                 # print(old_distb.mean.detach(), old_distb.covariance_matrix.sum(-1).detach(), end=' ')
                 # print('old:{0:.3f}'.format(old_distb.log_prob(actsData).detach().mean().item()), end=' ')
 
@@ -403,8 +415,24 @@ class varGAIL(Module):
                 new_params += lambda_ * grad_disc_causal_entropy
                 # print('disc_causal_entropy:', disc_causal_entropy.item())
                 set_params(self.pi, new_params)
+                # the entropy term is not KL-constrained; as std shrinks its gradient
+                # (~1/std**2) explodes the policy weights: keep log_std in range and
+                # revert anything else invalid
+                with torch.no_grad():
+                    self.pi.log_std.clamp_(logStdMin, logStdMax)
+                try:
+                    self.pi(obsData)
+                except ValueError:
+                    print('Invalid policy update, skipped!', end=' ')
+                    set_params(self.pi, old_params)
                 # print('end:{0:.3f}'.format(self.pi(obsData).log_prob(actsData).detach().mean().item()))
 
+
+            # evaluating the policy (8 amplitudes x all training data) takes ~95% of an
+            # iteration (TAR: ~5.5 s vs. <0.5 s for the update), so
+            # optionally do it (and checkpoint selection) every evalEvery iterations
+            if (iIter + 1) % evalEvery != 0 and iIter != num_iters - 1:
+                continue
 
             lineBreakCount = 0
             accAmpTrList = [0 for _ in attAmpRatioList]
@@ -418,7 +446,7 @@ class varGAIL(Module):
                     attAmpRatio=attAmpRatio,\
                     attType='GAIL',\
                     inputLen=self.inputLen,\
-                    nTX=self.nTX)
+                    nTX=self.nTX, psrMode=psrMode)
                 accAmpTrExp = getAcc(trExpLoader,\
                     HARTargetNet,\
                     self.act,\
@@ -428,7 +456,7 @@ class varGAIL(Module):
                     attAmpRatio=attAmpRatio,\
                     attType='GAIL',\
                     inputLen=self.inputLen,\
-                    nTX=self.nTX)
+                    nTX=self.nTX, psrMode=psrMode)
                 accAmpTr = (accAmpTrAgent * nDataTrAgent + accAmpTrExp * nDataTrExp) /\
                             (nDataTrAgent + nDataTrExp)
                 accAmpTrList[attAmpIndex] = accAmpTr

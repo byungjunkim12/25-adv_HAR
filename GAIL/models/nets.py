@@ -40,10 +40,13 @@ class PolicyNetwork(Module):
             mean = self.net(states)
 
             std = torch.exp(self.log_std).to(self.device)
-            cov_mtx = torch.eye(self.action_dim).to(self.device) * (std ** 2)
+            # same diagonal Gaussian as covariance_matrix=diag(std**2), but skips the
+            # numerical (Cholesky) positive-definiteness check, which crashed GAIL
+            # training once log_std drifted
+            scale_tril = torch.diag(std)
             # print('mean:', torch.numel(mean.view(-1)), torch.isnan(mean.view(-1)).sum().item(), 'covMtx:', cov_mtx.shape, torch.numel(cov_mtx.view(-1)), torch.isnan(cov_mtx.view(-1)).sum().item())
 
-            distb = MultivariateNormal(mean, cov_mtx)
+            distb = MultivariateNormal(mean, scale_tril=scale_tril)
 
         return distb
 

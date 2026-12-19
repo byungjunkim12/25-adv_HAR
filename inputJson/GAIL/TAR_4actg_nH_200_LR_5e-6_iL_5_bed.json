@@ -1,0 +1,37 @@
+{
+    "dataPathBase": "./data_subset/",
+    "targetModelName": "TAR_target_BiLSTM_dS_20",
+    "surroModelName": "TAR_surro_BiLSTM_dS_20_4act_graw",
+    "trExpDataRatio": 0.8,
+    "nHiddenGAIL": 200,
+    "padLen": 5,
+    "inputLen": 5,
+    "dSamp": 20,
+    "trainActs": [
+        "bed"
+    ],
+    "fromInit": true,
+    "trainConfig": {
+        "num_iters": 4000,
+        "lambda": 0.0002,
+        "gae_gamma": 0.99,
+        "gae_lambda": 0.99,
+        "epsilon": 0.01,
+        "max_kl": 0.01,
+        "cg_damping": 0.1,
+        "opt_d_LR": 5e-06,
+        "normalize_advantage": true,
+        "expFGM_amp_ratio": 0.1,
+        "evalEvery": 10,
+        "logStdRange": [
+            -3.0,
+            5.0
+        ]
+    },
+    "surroActs": [
+        "bed",
+        "run",
+        "sitdown",
+        "standup"
+    ]
+}
