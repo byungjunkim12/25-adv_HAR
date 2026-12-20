@@ -200,8 +200,7 @@ vector<string> mimo_config(int mimo, int seed, int modOrder, const std::string& 
     auto make_path = [&](int tx) {
 	std::filesystem::path p(base_path);
         std::ostringstream oss;
-        oss << "/home/native/paramax_ORBIT/data/USRP_input/"
-            << "wlan_nMIMO_" << mimo
+        oss << "wlan_nMIMO_" << mimo
             << "_modOrder_" << modOrder
             << "_SEED_" << seed
             << "_TX_" << tx << ".iq";
@@ -291,7 +290,7 @@ int UHD_SAFE_MAIN(int argc, char *argv[]){
     int seed = 0;
     int mimo = 2;
     double start_time = 0.0;
-    string base_path = "/home/native/paramax_ORBIT/data/USRP_input/";
+    string base_path = "../data/GRAW/USRP_input/";  // relative to transmitter/ (run dir)
     float attAmpRatio = 0.0f;
     float output_scale = 0.0f;
     int preamble_offset = 0;
@@ -380,7 +379,7 @@ int UHD_SAFE_MAIN(int argc, char *argv[]){
     }
     
 
-    cout << "Running ParaMax Transmitter with parameters:" << endl;
+    cout << "Running GRAW Transmitter with parameters:" << endl;
     cout << "  Number of USRP devices: " << tx_addrs.size() << endl;
     // cout << "  Device configurations:" << endl;
     cout << "  Sample Rate (samples per second): " << sample_rate << endl;
@@ -456,7 +455,7 @@ int UHD_SAFE_MAIN(int argc, char *argv[]){
 
     // ── Policy network (output_scale=0 → delta=0 until enabled) ───────
     PolicyNetwork policy;
-    policy.load_csv("/root/paramax_ORBIT/data/GRAW/policy_weights.csv");
+    policy.load_csv("../data/GRAW/policy_weights.csv");  // relative to transmitter/ (run dir)
     policy.set_output_scale(output_scale);
 
     // ── FFT/IFFT setup for frequency-domain perturbation ────────────────

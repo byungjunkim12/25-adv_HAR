@@ -55,7 +55,7 @@ class ofdm_MIMO(gr.top_block):
             raise ValueError(f"Need {num_devs} devices but only have {len(rx_addrs_all)} IPs")
         rx_addrs = rx_addrs_all[:num_devs]
 
-        base_out_dir = "/root/paramax_ORBIT/data/GRAW/USRP_output"
+        base_out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../data/GRAW/USRP_output")
         os.makedirs(base_out_dir, exist_ok=True)
 
         if run is None:

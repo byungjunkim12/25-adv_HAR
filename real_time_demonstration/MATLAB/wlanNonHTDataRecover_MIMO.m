@@ -25,8 +25,6 @@ rx_reshape_CP_removal = rx_reshape([ofdmInfo.CPLength + 1 ...
 demod_ = fftshift(fft(rx_reshape_CP_removal, [], 1), 1);
 demod = demod_(ofdmInfo.ActiveFFTIndices, :, :) * sqrt(ofdmInfo.NumTones) / ofdmInfo.FFTLength;
 
-% TODO: Pilot tracking (MIMO, PreEQ)
-
 ofdmDataOutOne20MHz = demod(ofdmInfo.DataIndices,:,:);
 chanEstDataOne20MHz = chanEst(ofdmInfo.DataIndices, :, :);
 

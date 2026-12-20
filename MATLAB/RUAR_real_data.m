@@ -4,7 +4,7 @@ ASR_GRAW_real = (acc_woNoise_real - [58.8, 56.0, 54.5, 44.8, 32.0, 30.0, 28.0, 1
 acc_woNoise   = 85.0;
 ASR_GRAW      = (acc_woNoise - [84.7, 82.3, 73.7, 61.0, 55.0, 49.0, 34.7, 26.3, 23.0]) / acc_woNoise * 100;
 
-nClass_RUAR   = 5;                      % RUAR activity classes  <<< CONFIRM
+nClass_RUAR   = 5;                      % RUAR activity classes
 acc_random    = 100 / nClass_RUAR;
 ASR_random_real = (acc_woNoise_real - acc_random) / acc_woNoise_real * 100;
 

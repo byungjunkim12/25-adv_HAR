@@ -7,7 +7,7 @@
   "schedules_at_once": 1,
   "future_us": 10000000,
   "start_time": 0.0,
-  "base_path": "/root/paramax_ORBIT/data/GRAW/USRP_input/",
+  "base_path": "../data/GRAW/USRP_input/",
   "iq_files": [
     "wlan_nMIMO_2_modOrder_1_TX_0.iq",
     "wlan_nMIMO_2_modOrder_1_TX_1.iq"
