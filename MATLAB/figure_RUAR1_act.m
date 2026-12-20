@@ -1,4 +1,5 @@
 figure_save_path = './figure/';
+figure_file_name = 'fig9b_acc_act.pdf';
 
 % Data
 acc_woAtt     = [60, 63, 60, 60, 67] * 1.44;

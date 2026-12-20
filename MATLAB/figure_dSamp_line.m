@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'surro_dSamp.pdf';
+figure_file_name = 'fig5a_surro_dSamp.pdf';
 
 sampJAR = [320, 160, 80, 40, 20, 10, 5, 2, 1];
 accJAR = [95.7, 95.6, 95.5, 95.3, 93.7, 94.0, 92.8, 84.5, 78.6];
@@ -32,7 +32,7 @@ legend({'JAR', ...
     'TAR', ...
     'RUAR'}, ...
     "FontSize", 20);
-set(gcf, 'Position', [640,800,600,320]);
+set(gcf, 'Position', [640,800,620,320]);
 exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');
 
 

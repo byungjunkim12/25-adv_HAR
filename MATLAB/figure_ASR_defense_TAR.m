@@ -1,6 +1,6 @@
+figure_save_path = './figure/';
+figure_file_name = 'fig13_ASR_defense.pdf';
 % close all;
-figure_save_path = '/Users/byungjun/Google Drive/My Drive/05 Publication/26-MOBICOM-HAR_attack/figure/';
-figure_file_name = 'ASR_defense.pdf';
 
 acc_woNoise = 91.2;
 acc_random_picker = 100/6;
@@ -53,9 +53,9 @@ fontsize(24, "points")
 %     'FontSize', 16, ...
 %     'NumColumns', 5);
 
-subfig = subplot(1, 2, 1);
-subfig.Position(2) = subfig.Position(2) + 0.12;
-subfig.Position(4) = subfig.Position(4) - 0.12;
-subfig.Position(1) = subfig.Position(1) + 0.03;
-
-exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');
+% subfig = subplot(1, 2, 1);
+% subfig.Position(2) = subfig.Position(2) + 0.12;
+% subfig.Position(4) = subfig.Position(4) - 0.12;
+% subfig.Position(1) = subfig.Position(1) + 0.03;
+% 
+% exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');

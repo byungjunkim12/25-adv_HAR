@@ -129,6 +129,6 @@ uistack(lg, 'top');
 
 
 figure_save_path = './figure/';
-figure_file_name = 'cdf_BER.pdf';
+figure_file_name = 'fig12_cdf_BER.pdf';
 
 exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');

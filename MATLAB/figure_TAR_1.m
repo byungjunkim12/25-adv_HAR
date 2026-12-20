@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'ASR_models.pdf';
+figure_file_name = 'fig9a_ASR_models.pdf';
 
 acc_woNoise = 93.5;
 acc_random_picker = 100/6;
@@ -14,7 +14,7 @@ ASR_BC_BiLSTM = (acc_woNoise - [86.1, 76.9, 67.2, 43.2]) / acc_woNoise * 100;
 ASR_rand = (acc_woNoise - [91.6, 82.6, 66.3, 43.4]) / acc_woNoise * 100;
 
 % fig = figure('Position', [900 500 950 450]);
-subfig = subplot(1,5,1);
+subfig = subplot(1,6,1);
 % theme(fig,"light");
 % yline(ASR_woNoise, '--', 'LineWidth', 3);
 hold on;
@@ -48,15 +48,15 @@ h = legend({'GRAW', ...
     'Black-box FGM', ...
     'Universal FGM', ...    
     'Behavioral cloning', ...
-    'Random jamming'},...
+    'Random noise'},...
     "FontSize", 28);
 % , ...
     % BackgroundAlpha=.8
 h.NumColumns = 6;
 
-% subfig = subplot(1,5,1);
+% subfig = subplot(1,6,1);
 % subfig.Position(2) = subfig.Position(2) + 0.1;
 % subfig.Position(4) = subfig.Position(4) - 0.1;
 % subfig.Position(1) = subfig.Position(1) + 0.04;
-
+% 
 exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');

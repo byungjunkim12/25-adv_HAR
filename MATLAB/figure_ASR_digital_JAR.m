@@ -1,3 +1,5 @@
+figure_save_path = './figure/';
+figure_file_name = 'fig7b_ASR_digital.pdf';
 acc_woNoise = 94.1;
 acc_random_picker = 100/6;
 ASR_random_picker = (1 - acc_random_picker / acc_woNoise) * 100;

@@ -1,6 +1,6 @@
-% close all;
 figure_save_path = './figure/';
-figure_file_name = 'ASR_remote.pdf';
+figure_file_name = 'fig7a_ASR_remote.pdf';
+% close all;
 
 acc_woNoise = 88.2;
 acc_random_picker = 100/6;

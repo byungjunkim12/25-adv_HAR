@@ -64,13 +64,6 @@ def main():
         nRX = 3
         activities = ['bed', 'fall', 'run', 'sitdown', 'standup', 'walk']
 
-    elif dataType == "SDAR":
-        fs = 100 // dSamp
-        nSubC = 52
-        nTX = 1
-        nRX = 2
-        # padLen = 0
-        activities = ['run', 'sitstand', 'still', 'turn', 'walk']
 
     elif dataType == 'RUAR':
         fs = 100
@@ -94,7 +87,7 @@ def main():
         dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + "/"
     elif dataType == 'JAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "_NLOS/"
-    elif dataType == 'SDAR' or dataType == 'RUAR':
+    elif dataType == 'RUAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/"
 
     print("Data:", dataType + ", Dataset path:", dataPath)
@@ -219,15 +212,6 @@ def main():
                 tsDataList = list(set(range(min(len(dataset), 1200))).intersection(set(surroTrList)))
                 trDataList = list(set(range(min(len(dataset), 1200))) - set(tsDataList))
 
-        elif dataType == "SDAR":
-            surroTrList = [2, 5, 6, 8, 9, 12, 16, 17, 18, 19, 20, 23, 25, 26, 31, 33, 34, 35, 36, 37, 38,\
-                        44, 45, 47, 48, 50, 51, 54, 56, 57, 58, 64, 65, 66, 71, 72, 74, 75, 77, 79]
-            if surro:
-                trDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                tsDataList = list(set(range(len(dataset))) - set(trDataList))
-            else:
-                tsDataList = list(set(range(len(dataset))).intersection(set(surroTrList)))
-                trDataList = list(set(range(len(dataset))) - set(tsDataList))
 
         elif dataType == "RUAR":
             surroTrList = [2, 5, 6, 9, 12, 16, 18, 19, 20, 25, 26, 31, 34, 35, 36, 37, 38,\

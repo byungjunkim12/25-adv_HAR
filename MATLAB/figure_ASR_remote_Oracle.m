@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'ASR_Oracle.pdf';
+figure_file_name = 'fig6_ASR_Oracle.pdf';
 
 noiseAmpRatioVec = [1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.5, 1, 2, 5, 10];
 

@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'ASR_JAR_1.pdf';
+figure_file_name = 'fig9a_ASR_models.pdf';
 
 acc_woNoise = 91.5;
 acc_random_picker = 100/6;
@@ -13,7 +13,7 @@ ASR_univFGM = (acc_woNoise - [89.9, 74.4, 52.2, 36.6]) / acc_woNoise * 100;
 ASR_BC_BiLSTM = (acc_woNoise - [56.2, 41.9, 19.9, 19.2]) / acc_woNoise * 100; 
 ASR_rand = (acc_woNoise - [61.4, 48.0, 40.5, 40.0]) / acc_woNoise * 100;
 
-subfig = subplot(1,5,3);
+subfig = subplot(1,6,3);
 % theme(fig,"light");
 hold on;
 semilogx(10*log10(noiseAmpRatioVec), ASR_GAIL, '-o', 'MarkerSize', 15, 'LineWidth', 3);
@@ -39,8 +39,8 @@ xlabel('PSR (dB)', 'Interpreter', 'latex');
 % ylabel('Accuracy (%)');
 fontsize(24, "points");
 
-% subfig = subplot(1,5,3);
+% subfig = subplot(1,6,3);
 % subfig.Position(2) = subfig.Position(2) + 0.1;
 % subfig.Position(4) = subfig.Position(4) - 0.1;
 
-exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');
+% exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');

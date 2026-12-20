@@ -1,6 +1,6 @@
 # Adversarial Attacks on WiFi CSI-based Human Activity Recognition
 
-This repository contains the source code, pre-trained models, and evaluation scripts for the paper submitted to ACM MobiCom 2027.
+This repository contains the source code, pre-trained models, and evaluation scripts for the paper submitted to ACM MobiSys 2027.
 The artifact enables reproduction of all experimental results presented in the paper, including adversarial attack evaluations across multiple WiFi sensing datasets and a real-time over-the-air demonstration.
 
 ## Repository Structure
@@ -25,8 +25,7 @@ The artifact enables reproduction of all experimental results presented in the p
 │   ├── genDataJAR.py        # JAR dataset (MATLAB .mat → NumPy)
 │   ├── genDataJAR_LOS.py    # JAR LOS subset
 │   ├── genDataJAR_NLOS.py   # JAR NLOS subset
-│   ├── genDataRUAR.py       # RUAR dataset (MATLAB .mat → NumPy)
-│   └── genDataSDAR.py       # SDAR dataset
+│   └── genDataRUAR.py       # RUAR dataset (MATLAB .mat → NumPy)
 ├── utils/                   # Shared utilities
 │   ├── utilities.py         # Attack implementations, evaluation, MIMO projection
 │   ├── utilitiesDL.py       # Model architectures (VarLSTMNet, LSTMNet_BC, etc.)
@@ -36,21 +35,21 @@ The artifact enables reproduction of all experimental results presented in the p
 │   ├── LSTM/                # LSTM training configs
 │   ├── GAIL/                # GAIL training configs (per-activity)
 │   └── BC/                  # Behavioral Cloning configs
-├── model/selected/          # Pre-trained model checkpoints (51 files)
+├── model/selected/          # Pre-trained model checkpoints (52 files)
 ├── data/GAIL_weights/       # Exported GAIL policy weights (for real-time demo)
 ├── data_subset/             # Representative dataset subset for evaluation
 │   ├── HAR_TAR/input_csv/   # TAR: 12 raw CSI recordings (.csv)
 │   ├── HAR_JAR/mat/         # JAR: 300 CSI measurement files (.mat)
 │   └── HAR_RUAR/mat/        # RUAR: 360 channel estimate files (.mat)
 ├── testbed/                 # Evaluation notebooks for paper figures
-│   ├── tb_fig7b.ipynb       # Perturbation signal analysis
-│   ├── tb_AAE_fig10a.ipynb  # Adversarial confusion matrices
-│   ├── tb_fig11.ipynb       # PSR comparison across attacks
-│   ├── tb_LOS_fig12.ipynb   # Cross-environment (LOS/NLOS) evaluation
-│   ├── tb_fig14.ipynb       # Real-time demonstration results
+│   ├── tb_fig5b.ipynb       # Perturbation signal analysis
+│   ├── tb_AAE_fig9a.ipynb   # Adversarial confusion matrices
+│   ├── tb_fig10.ipynb       # PSR comparison across attacks
+│   ├── tb_LOS_fig11.ipynb   # Cross-environment (LOS/NLOS) evaluation
+│   ├── tb_fig12.ipynb       # Real-time demonstration results
 │   ├── tb_ASR.ipynb         # ASR evaluation and ECDF analysis
 │   └── tbData/              # Testbed measurement data
-├── MATLAB/                  # MATLAB figure generation scripts (22 scripts)
+├── MATLAB/                  # MATLAB figure generation scripts (25 scripts)
 ├── real_time_demonstration/ # Real-time over-the-air attack system
 │   ├── transmitter/         # C++ adversarial signal transmitter (USRP)
 │   ├── gnuradio/            # GNU Radio flowgraph and OOT blocks
@@ -154,7 +153,7 @@ Pre-trained models for all stages are provided in `model/selected/`, allowing di
 
 ### Using Pre-trained Models
 
-All 51 pre-trained checkpoints are included in `model/selected/`. The naming convention is:
+All 52 pre-trained checkpoints are included in `model/selected/`. The naming convention is:
 
 ```
 <dataset>_<role>_<arch>_<params>.cpkt
@@ -216,33 +215,36 @@ jupyter notebook
 
 | Notebook              | Paper Figure | Description |
 |-----------------------|-------------|-------------|
-| `tb_ASR.ipynb`        | Fig. 8     | ASR vs. PSR (disable `getRealAdv` in `getAcc` for digital-only evaluation) |
-| `tb_ASR.ipynb`        | Fig. 9(a-b) | Per-activity accuracy under attack (`remoteAtt = True` for remote, `False` for digital) |
-| `tb_ASR.ipynb`        | Fig. 10(a-b) | Alternative model evaluations (use configs such as `LSTM_TAR_dS_2_survey`, `LSTM_RUAR_dS_2_ImgFi`) |
-| `tb_AAE_fig10a.ipynb` | Fig. 10(a) | Adversarial evaluation when target model is Model D |
-| `tb_fig7b.ipynb`      | Fig. 7(b)  | Perturbation signal analysis (time and frequency domain) |
-| `tb_fig11.ipynb`      | Fig. 11    | PSR distribution over time |
-| `tb_LOS_fig12.ipynb`  | Fig. 12    | Cross-environment (LOS/NLOS) attack evaluation |
-| `tb_fig14.ipynb`      | Fig. 13, 14 | Real-time demonstration results; Fig. 13 is derived from further computation of tb_fig14 outputs |
+| `tb_ASR.ipynb`        | Fig. 6     | ASR vs. PSR (disable `getRealAdv` in `getAcc` for digital-only evaluation) |
+| `tb_ASR.ipynb`        | Fig. 7(a-b) | ASR vs. PSR per dataset (`remoteAtt = True` for remote, `False` for digital) |
+| `tb_ASR.ipynb`        | Fig. 8     | Partial activity knowledge (4-activity surrogate/target, configs `*_4act_graw`) |
+| `tb_ASR.ipynb`        | Fig. 9(a-b) | Alternative model evaluations (use configs such as `LSTM_TAR_dS_2_survey`, `LSTM_RUAR_dS_2_ImgFi`) |
+| `tb_AAE_fig9a.ipynb`  | Fig. 9(a)  | Adversarial evaluation when target model is Model D |
+| `tb_fig5b.ipynb`      | Fig. 5(b)  | Perturbation signal analysis (time and frequency domain) |
+| `tb_fig10.ipynb`      | Fig. 10    | PSR distribution over time |
+| `tb_LOS_fig11.ipynb`  | Fig. 11    | Cross-environment (LOS/NLOS) attack evaluation |
+| `tb_fig12.ipynb`      | Fig. 12    | Real-time demonstration results |
 
 **Note:** Notebooks load pre-trained models from `model/selected/` and config files from `inputJson/LSTM/`. Verify that paths in the notebook cells match your local setup.
 
 ### MATLAB Figure Scripts (`MATLAB/`)
 
-Each script generates one or more subplots for the paper figures. Update `figure_save_path` at the top of each script before running.
+Each script generates one or more subplots for the paper figures. When several scripts are listed for one figure, they draw the panels of a single figure: run them in the listed order in the same MATLAB session, and the last one exports the PDF. Figures are saved to `./figure/` (set by `figure_save_path` at the top of each script).
 
-| Script(s)                          | Paper Figure | Description |
-|------------------------------------|-------------|-------------|
-| `figure_dSamp_line.m`              | Fig. 7(a)   | HAR accuracy vs. sampling frequency |
-| `figure_ASR_remote_Oracle.m`       | Fig. 8      | ASR vs. PSR with Oracle comparison |
-| `figure_ASR_remote_TAR.m`, `..._JAR.m`, `..._RUAR.m`  | Fig. 9(a) | Remote attack ASR |
-| `figure_ASR_digital_TAR.m`, `..._JAR.m`, `..._RUAR.m` | Fig. 9(b) | Digital domain ASR evaluation |
-| `figure_TAR_1.m`, `figure_TAR_2.m`, `figure_JAR_1.m`, `figure_JAR_2.m`, `figure_RUAR_1.m` | Fig. 10(a) | ASR vs. PSR across models and datasets |
-| `figure_TAR1_act.m`, `figure_RUAR1_act.m` | Fig. 10(b) | Per-activity accuracy under attack |
-| `figure_targetAcc_LOS.m`, `..._NLOS.m` | Fig. 12 | Cross-environment target accuracy (LOS/NLOS) |
-| `figure_thr_TAR.m`, `..._RUAR.m`  | Fig. 13     | Throughput impact at different SNRs |
-| `real_time_demonstration/MATLAB/figure_cdf_BER.m` | Fig. 15 | BER CDF from real-time demonstration (requires real-time demo data) |
-| `figure_ASR_defense_TAR.m`         | Fig. 16     | ASR under defense mechanisms |
+| Script(s) (run in this order)      | Paper Figure | Output (`figure/`) | Description |
+|------------------------------------|-------------|--------------------|-------------|
+| `figure_dSamp_line.m`              | Fig. 5(a)   | `fig5a_surro_dSamp.pdf` | HAR accuracy vs. sampling frequency |
+| `figure_ASR_remote_Oracle.m`       | Fig. 6      | `fig6_ASR_Oracle.pdf` | ASR vs. PSR with Oracle comparison |
+| `figure_ASR_remote_TAR.m`, `..._JAR.m`, `..._RUAR.m`  | Fig. 7(a) | `fig7a_ASR_remote.pdf` | Remote attack ASR |
+| `figure_ASR_digital_TAR.m`, `..._JAR.m`, `..._RUAR.m` | Fig. 7(b) | `fig7b_ASR_digital.pdf` | Digital domain ASR evaluation |
+| `figure_ASR_4act_target_TAR.m`, `figure_ASR_4act_surro_TAR.m` | Fig. 8 | `fig8_ASR_4act.pdf` | Partial activity knowledge (surrogate 6 / target 4, surrogate 4 / target 6) |
+| `figure_RUAR_2.m`, `figure_RUAR_1.m`, `figure_JAR_2.m`, `figure_JAR_1.m`, `figure_TAR_2.m`, `figure_TAR_1.m` | Fig. 9(a) | `fig9a_ASR_models.pdf` | ASR vs. PSR for unmatched target models (Models A–F) |
+| `figure_TAR1_act.m`, `figure_RUAR1_act.m` | Fig. 9(b) | `fig9b_acc_act.pdf` | Per-activity accuracy under attack |
+| `figure_targetAcc_NLOS.m`, `figure_targetAcc_LOS.m` | Fig. 11 | `fig11_targetAcc_LOS_NLOS.pdf` | Cross-environment target accuracy (LOS/NLOS) |
+| `figure_RUAR_real.m`               | Fig. 12     | `fig12_ASR_BER_demo.pdf` | Real-time demo (RUAR, 2×2 MIMO): ASR (real-time vs. offline) and link quality (BER, packet success) |
+| `figure_RUAR_asr.m`, `figure_RUAR_link.m` | Fig. 12 | `fig12_ASR_demo.pdf`, `fig12_link_quality.pdf` | Same demo as separate panels: ASR, and BER/packet success for spatial multiplexing and diversity (data in `RUAR_real_data.m`) |
+| `real_time_demonstration/MATLAB/figure_cdf_BER.m` | Fig. 12 | `fig12_cdf_BER.pdf` | BER CDF from real-time demonstration (requires real-time demo data) |
+| `figure_ASR_defense_TAR.m`         | Fig. 13     | `fig13_ASR_defense.pdf` | ASR under defense mechanisms |
 
 ## Real-time Demonstration
 
@@ -263,7 +265,7 @@ Training configurations are stored as JSON files in `inputJson/`. Key parameters
 | Parameter      | Description |
 |---------------|-------------|
 | `dataPathBase` | Root path to datasets (update to your local path) |
-| `dataType`     | Dataset identifier: TAR, JAR, RUAR, or SDAR |
+| `dataType`     | Dataset identifier: TAR, JAR, or RUAR |
 | `dSamp`        | Downsampling factor |
 | `padLen`       | Padding length (number of pre-activity samples) |
 | `nHidden`      | LSTM hidden dimension (default: 200) |
@@ -285,4 +287,4 @@ Training configurations are stored as JSON files in `inputJson/`. Key parameters
 
 ## License
 
-This artifact is provided for review purposes only. All materials are confidential and subject to the ACM CCS review policy.
+This artifact is provided for review purposes only.

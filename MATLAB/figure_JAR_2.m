@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'ASR_models.pdf';
+figure_file_name = 'fig9a_ASR_models.pdf';
 
 acc_woNoise = 95.3;
 acc_random_picker = 100/6;
@@ -14,7 +14,7 @@ ASR_BC_BiLSTM = (acc_woNoise - [93.2, 94.69, 90.69, 79.58]) / acc_woNoise * 100;
 ASR_rand = (acc_woNoise - [92.8, 85.9, 36.88, 23.4]) / acc_woNoise * 100;
 
 % fig = figure('Position', [300 500 2250 450]);
-subfig = subplot(1,5,4); hold on;
+subfig = subplot(1,6,4); hold on;
 theme(fig,"light");
 semilogx(10*log10(noiseAmpRatioVec), ASR_GAIL, '-o', 'MarkerSize', 15, 'LineWidth', 3);
 semilogx(10*log10(noiseAmpRatioVec), ASR_CW, '--s', 'MarkerSize', 15, 'LineWidth', 3);
@@ -39,7 +39,7 @@ xlabel('PSR (dB)', 'Interpreter', 'latex');
 % ylabel('Accuracy (%)');
 fontsize(24, "points");
 
-% subfig = subplot(1,5,4);
+% subfig = subplot(1,6,4);
 % subfig.Position(2) = subfig.Position(2) + 0.1;
 % subfig.Position(4) = subfig.Position(4) - 0.1;
 % subfig.Position(1) = subfig.Position(1) - 0.02;

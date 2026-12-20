@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'ASR_TAR_2.pdf';
+figure_file_name = 'fig9a_ASR_models.pdf';
 
 acc_woNoise = 96.9;
 acc_random_picker = 100/6;
@@ -13,7 +13,7 @@ ASR_univFGM = (acc_woNoise - [93.5, 90.5, 82.0, 69.0]) / acc_woNoise * 100;
 ASR_BC_BiLSTM = (acc_woNoise - [65.2, 48.1, 37.9, 26.0]) / acc_woNoise * 100; 
 ASR_rand = (acc_woNoise - [89.1, 70.3, 38.4, 27.1]) / acc_woNoise * 100;
 
-subfig = subplot(1,5,2);
+subfig = subplot(1,6,2);
 
 theme(fig,"light");
 % yline(acc_woNoise, '--', 'LineWidth', 2);
@@ -41,9 +41,9 @@ xlabel('PSR (dB)', 'Interpreter', 'latex');
 % ylabel('Accuracy (%)');
 fontsize(24, "points");
 
-% subfig = subplot(1,5,2);
+% subfig = subplot(1,6,2);
 % subfig.Position(2) = subfig.Position(2) + 0.1;
 % subfig.Position(4) = subfig.Position(4) - 0.1;
 % subfig.Position(1) = subfig.Position(1) + 0.02;
 
-exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');
+% exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');

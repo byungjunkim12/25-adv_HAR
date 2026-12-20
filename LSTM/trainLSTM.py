@@ -128,8 +128,6 @@ def main():
         dataPath = dataPath + "dS_" + str(dSamp) + "_pad_" + str(padLen) + dataSuffix + "/" 
     elif dataType == 'JAR':
         dataPath = dataPath + "dS_" + str(dSamp) + "/"
-    elif dataType == 'SDAR':
-        dataPath = dataPath + "dS_" + str(dSamp) + "/" 
     elif dataType == 'RUAR':
         dataPath = dataPath + "dS_" + str(dSamp) + dataSuffix + "/" 
 

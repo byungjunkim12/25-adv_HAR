@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'targetAcc.pdf';
+figure_file_name = 'fig11_targetAcc_LOS_NLOS.pdf';
 
 % Data
 PSR_GAIL     = [-4.56, -2.22];

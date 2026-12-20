@@ -1,5 +1,5 @@
 figure_save_path = './figure/';
-figure_file_name = 'ASR_digital.pdf';
+figure_file_name = 'fig7b_ASR_digital.pdf';
 
 acc_woNoise = 82.4;
 acc_random_picker = 100/5;
@@ -41,3 +41,4 @@ fontsize(24, "points")
 % subfig.Position(2) = subfig.Position(2) + 0.12;
 % subfig.Position(4) = subfig.Position(4) - 0.16;
 % subfig.Position(1) = subfig.Position(1) - 0.035;
+exportgraphics(fig, [figure_save_path, figure_file_name], 'ContentType', 'vector');
